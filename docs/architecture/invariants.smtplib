@@ -155,14 +155,14 @@ release-gate-status: enforced
 security-relevance: low
 
 id: SER-003
-title: Content-transfer codecs are byte-exact and deterministic
-statement: The content-transfer codecs (base64, quoted-printable, encoded words, and header folding) are byte-exact and deterministic. Encode and decode round-trip without loss, identical input yields identical output regardless of how a stream is split at chunk boundaries, and line framing uses canonical CRLF. This seeds the wider SER-003 framing invariant that the streaming serializer enforces in the serialization layer.
-packages: Smtplib.Internal.Codecs.Base64, Smtplib.Internal.Codecs.Quoted_Printable, Smtplib.Internal.Codecs.Encoded_Words, Smtplib.Internal.Codecs.Folding
+title: SMTP framing and content-transfer codecs live outside MIME serialization
+statement: SMTP transport framing is separate from MIME serialization. The content-transfer codecs (base64, quoted-printable, encoded words, and header folding) are byte-exact and deterministic: encode and decode round-trip without loss, identical input yields identical output regardless of how a stream is split at chunk boundaries, and line framing uses canonical CRLF. The SMTP DATA transformer applies dot transparency and CRLF canonicalization and emits the CRLF.CRLF terminator, and the BDAT engine frames a message into exact-length chunks -- both entirely outside MIME serialization, on the raw octet stream, so a MIME entity is never aware of, and never performs, protocol framing. Feeding the same body as one slice, byte by byte, or split at any offset yields byte-identical wire output, and BDAT declared lengths always equal emitted lengths.
+packages: Smtplib.Internal.Codecs.Base64, Smtplib.Internal.Codecs.Quoted_Printable, Smtplib.Internal.Codecs.Encoded_Words, Smtplib.Internal.Codecs.Folding, Smtplib.Protocol.Data, Smtplib.Protocol.Bdat
 enforcement: construction, contract
-unit-tests: MIME-B64-002, MIME-B64-003, MIME-B64-005, MIME-QP-004, MIME-QP-005
-integration-tests: none
+unit-tests: MIME-B64-002, MIME-B64-003, MIME-B64-005, MIME-QP-004, MIME-QP-005, SMTP-DATA-001, SMTP-DATA-007, SMTP-DATA-009, BDAT-001, BDAT-004
+integration-tests: SMTP-DATA-016, BDAT-005
 proof: none
-release-gate-status: planned
+release-gate-status: enforced
 security-relevance: medium
 
 id: MIME-004
@@ -262,3 +262,14 @@ integration-tests: SRV-SLOW-001
 proof: none
 release-gate-status: enforced
 security-relevance: low
+
+id: SMTP-001
+title: Only valid protocol transitions occur, and invalid ones are rejected before any wire write
+statement: The SMTP client protocol state machine admits only the transitions of its explicit deterministic state graph. Every command the client wants to send, every reply class the server returns, and every transport signal is decided by one pure central validator (State_Machine.Evaluate), which returns the next machine or a typed rejection and performs no I/O. An illegal command is rejected here, before the session serializes or writes anything to the wire: MAIL before the greeting completes, RCPT before an accepted MAIL, DATA or BDAT with no accepted recipient, AUTH during an active transaction or after a prior success, STARTTLS after authentication or during a transaction or when TLS is already active, any second command while a reply is still outstanding (no V1 pipelining), and any use of a failed or closed (desynchronized) session. Typed command framing (Protocol.Commands) is the only path to the wire and rejects any operand carrying CR, LF, or NUL, so no raw SMTP command can be injected.
+packages: Smtplib.Protocol.State_Machine, Smtplib.Protocol.Commands
+enforcement: type-system, construction, contract
+unit-tests: SMTP-STATE-001, SMTP-STATE-002, SMTP-STATE-003, SMTP-STATE-004, SMTP-STATE-005, SMTP-STATE-006, SMTP-STATE-007, SMTP-STATE-008, SMTP-STATE-009, SMTP-CMD-006
+integration-tests: none
+proof: partial
+release-gate-status: enforced
+security-relevance: high

@@ -24,7 +24,7 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | ENV-002 | Forward paths are never null | 2 | enforced |
 | ENV-003 | Recipient identifiers are stable | 2 | enforced |
 | ENV-004 | Recipient order and duplicates are preserved | 2 | enforced |
-| SER-003 | Content-transfer codecs are byte-exact and deterministic | 3 | planned |
+| SER-003 | SMTP framing and content-transfer codecs live outside MIME serialization | 3 | enforced |
 | MIME-004 | Encoded words never split a multibyte character | 3 | enforced |
 | MIME-005 | Header folding never emits an illegal fold | 3 | enforced |
 | SMTP-REPLY-INV-001 | The reply parser never over-reads past one complete reply | 4 | enforced |
@@ -34,3 +34,4 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | CAP-INV-002 | A post-STARTTLS capability generation discards the pre-TLS capabilities | 4 | enforced |
 | NET-001 | A live connection has exactly one logical owner | 5 | enforced |
 | NET-002 | Network deadlines are monotonic, never wall-clock | 5 | enforced |
+| SMTP-001 | Only valid protocol transitions occur, invalid rejected before any wire write | 6 | enforced |

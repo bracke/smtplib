@@ -14,6 +14,10 @@ with Reply_Tests;
 with Capability_Tests;
 with Network_Tests;
 with Server_Tests;
+with Command_Tests;
+with State_Machine_Tests;
+with Data_Tests;
+with Bdat_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -36,6 +40,10 @@ package body All_Suites is
       Capability_Tests.Add_Tests (Result);
       Network_Tests.Add_Tests (Result);
       Server_Tests.Add_Tests (Result);
+      Command_Tests.Add_Tests (Result);
+      State_Machine_Tests.Add_Tests (Result);
+      Data_Tests.Add_Tests (Result);
+      Bdat_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;

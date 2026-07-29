@@ -1156,31 +1156,38 @@ package body Smtplib.Addresses is
            (Make_Fault (Err.Invalid_Input,
             "smtplib.address.null-forward-path", 1));
       end if;
-      declare
-         Inner : String := Source;
-      begin
-         if Source'Length >= 2
-           and then Source (Source'First) = '<'
-           and then Source (Source'Last) = '>'
-         then
-            Inner := Source (Source'First + 1 .. Source'Last - 1);
-         elsif Options.Mode /= Compatible then
-            return Failure
-              (Make_Fault (Err.Invalid_Input,
-               "smtplib.address.missing-brackets", 1));
-         end if;
+      if Source'Length >= 2
+        and then Source (Source'First) = '<'
+        and then Source (Source'Last) = '>'
+      then
          declare
-            R : constant Envelope_Mailbox_Result :=
+            Inner : constant String :=
+              Source (Source'First + 1 .. Source'Last - 1);
+            R     : constant Envelope_Mailbox_Result :=
               Parse_Envelope_Mailbox (Inner, Options);
          begin
             if Is_Success (R) then
-               return Success
-                 (Forward_Path_Of (Value (R)));
+               return Success (Forward_Path_Of (Value (R)));
             else
                return Failure (Error (R));
             end if;
          end;
-      end;
+      elsif Options.Mode = Compatible then
+         declare
+            R : constant Envelope_Mailbox_Result :=
+              Parse_Envelope_Mailbox (Source, Options);
+         begin
+            if Is_Success (R) then
+               return Success (Forward_Path_Of (Value (R)));
+            else
+               return Failure (Error (R));
+            end if;
+         end;
+      else
+         return Failure
+           (Make_Fault (Err.Invalid_Input,
+            "smtplib.address.missing-brackets", 1));
+      end if;
    end Parse_Forward_Path;
 
    function Mailbox (Item : Forward_Path) return Envelope_Mailbox is
