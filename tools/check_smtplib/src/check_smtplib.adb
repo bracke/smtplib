@@ -114,6 +114,9 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-unsafe.ads");
       Need_File ("src/smtplib-headers.ads");
       Need_File ("src/smtplib-headers-unsafe.ads");
+      Need_File ("src/smtplib-message_sources.ads");
+      Need_File ("src/smtplib-message_sources-files.ads");
+      Need_File ("src/smtplib-message_sources-serialized.ads");
 
       --  The foundational invariants must be registered.
       Need_File ("docs/architecture/invariants.smtplib");
@@ -125,12 +128,28 @@ procedure Check_Smtplib is
    --  NOT forbidden. The list is seeded for Phase 0 and tightened later (the
    --  internal layer separation lands when the packages exist).
    procedure Check_File (Full : String; Name : String) is
+      --  Host file I/O (Stream_IO, Directories) is isolated to the file-backed
+      --  content source, mirroring how GNAT.Sockets is isolated to the network
+      --  backend. That single unit is exempt from the host-I/O forbids; every
+      --  other src/ unit is not.
+      File_Source_Unit : constant Boolean :=
+        Name = "smtplib-message_sources-files.ads"
+        or else Name = "smtplib-message_sources-files.adb";
+
       procedure Forbid (Pkg : String) is
       begin
          if Files.File_Contains (Full, "with " & Pkg) then
             Fail (Name & ": forbidden core dependency 'with " & Pkg & "'");
          end if;
       end Forbid;
+
+      --  A host-I/O dependency permitted only in the file-source unit.
+      procedure Forbid_Host_Io (Pkg : String) is
+      begin
+         if not File_Source_Unit then
+            Forbid (Pkg);
+         end if;
+      end Forbid_Host_Io;
    begin
       --  Application-stack layers a low-level mail library must never reach up
       --  into.
@@ -150,7 +169,9 @@ procedure Check_Smtplib is
       --  src/.
       Forbid ("GNAT.Sockets");
       Forbid ("AWS");
-      Forbid ("Ada.Directories");
+      --  File I/O: permitted only in the file-backed content source.
+      Forbid_Host_Io ("Ada.Directories");
+      Forbid_Host_Io ("Ada.Streams.Stream_IO");
    end Check_File;
 
    procedure Check_Dependency_Boundary is

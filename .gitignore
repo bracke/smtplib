@@ -10,3 +10,7 @@ bin/
 **/bin/
 *.o
 *.ali
+
+# Transient test-generated artifacts (the dir is kept via .gitkeep)
+smtplib_tests/tests/generated/*
+!smtplib_tests/tests/generated/.gitkeep

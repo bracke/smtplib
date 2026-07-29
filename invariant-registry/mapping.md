@@ -9,8 +9,8 @@ tests, proof, security relevance).
 **Status values:** `planned` (not yet enforced), `enforced` (code + a green unit
 test), `proven` (also covered by proof or a durable/adapter conformance test).
 
-**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `MIME-*`, `MSG-*`, `SMTP-*`, `NET-*`,
-`AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
+**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `SRC-*`, `MIME-*`, `MSG-*`, `SMTP-*`,
+`NET-*`, `AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
 
 | ID | Title | Phase | Status |
 |----|-------|-------|--------|
@@ -38,3 +38,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | HDR-001 | Header values never contain CR or LF | 7 | enforced |
 | HDR-002 | Only the serializer folds headers | 7 | enforced |
 | HDR-003 | Singleton header multiplicity is enforced | 7 | enforced |
+| SRC-001 | Source capability declarations are stable across the source's life | 8 | enforced |
+| SRC-002 | A read never returns endless successful zero-byte reads | 8 | enforced |

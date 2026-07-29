@@ -296,6 +296,28 @@ proof: none
 release-gate-status: enforced
 security-relevance: medium
 
+id: SRC-001
+title: Source capability declarations are stable across the source's life
+statement: A content source declares its capabilities -- repeatability (single-use, reopenable, or random-access), size knowledge (exact, upper-bound, or unknown), seekability, and content stability -- once, and they never change mid-stream. The declaration is a small value read up front through Capabilities and the convenience accessors; every built-in source (memory, UTF-8 text, empty, file, Ada stream, callback, spool, nested serialized) returns a fixed declaration computed at construction or open, so a driver can rely on it for the whole life of the source. A single-use source may be opened successfully at most once; a reopenable or random-access source may be reopened for a retry.
+packages: Smtplib.Message_Sources, Smtplib.Message_Sources.Memory, Smtplib.Message_Sources.Files, Smtplib.Message_Sources.Callbacks, Smtplib.Message_Sources.Streams, Smtplib.Message_Sources.Spooling, Smtplib.Message_Sources.Serialized
+enforcement: type-system, construction
+unit-tests: SRC-MEM-001, SRC-MEM-002, SRC-EMPTY-001, SRC-FILE-001, SRC-CB-002, SRC-SER-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: SRC-002
+title: A read never returns endless successful zero-byte reads
+statement: Every content-source Read reports exactly one definite outcome: data delivered (Data_Available with at least one octet), a clean end of stream (End_Of_Data), a timeout, a cancellation, or a failure. The "at least one octet on Data_Available" half is enforced by the dispatching postcondition on the interface Read, so no implementation can report progress without progress; a source with no data available and no clean end must report a timeout or a failure rather than an empty successful read. Provider and stream exceptions are caught at the adapter boundary and translated into a Read_Failed that never escapes, and a zero-octet non-final provider or spool fill is reported as a failure rather than retried forever. A bounded read loop over any source therefore always terminates.
+packages: Smtplib.Message_Sources, Smtplib.Message_Sources.Memory, Smtplib.Message_Sources.Files, Smtplib.Message_Sources.Callbacks, Smtplib.Message_Sources.Streams, Smtplib.Message_Sources.Spooling
+enforcement: contract, construction
+unit-tests: SRC-MEM-001, SRC-EMPTY-001, SRC-CB-003, SRC-NOZERO-001, SRC-FILE-002
+integration-tests: SRC-WIRE-001
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
 id: HDR-003
 title: Singleton header multiplicity is enforced
 statement: The Header_Set collection holds at most one of each modeled RFC 5322 message-level field (Date, From, Sender, Reply-To, To, Cc, Bcc, Subject, Message-ID, In-Reply-To, References, MIME-Version). Each typed setter rejects a second occurrence with a structured smtplib.header.duplicate-singleton error rather than silently replacing it, so the Phase 10 builder controls any replacement explicitly. Only safe custom fields and opaque fields are repeatable, and the configured header-count limit is enforced when any field is added.
