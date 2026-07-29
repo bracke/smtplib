@@ -24,9 +24,13 @@ the filesystem until the sealed message is disposed.
   directory;
 - under an **unpredictable name** derived from the injected `Random_Source` (not
   a counter, pid, or timestamp);
-- with **exclusive create-new-or-fail** semantics — a spool never overwrites or
-  races onto an existing path;
-- with **owner-only access intent**;
+- with **truly-atomic exclusive create-new-or-fail** semantics — a single POSIX
+  `open(2)` with `O_EXCL` creates-new-or-fails (a forced-name collision fails
+  with `EEXIST`), so a spool never overwrites or races onto an existing path and
+  there is no check-then-create (TOCTOU) window;
+- with **owner-only 0600 permissions set atomically at creation** — the same
+  `open(2)` call sets the mode, so the file never exists on disk with wider
+  (umask-derived) permissions for even an instant;
 - **unlinked deterministically** when the store is disposed or finalized — on
   success and on every failure path (over-limit, serialize failure, mid-write
   error), so no partial or orphaned file is ever left behind;
@@ -36,20 +40,21 @@ the filesystem until the sealed message is disposed.
 An optional integrity digest captured at seal time lets `Verify_Integrity`
 detect tampering of the spooled bytes.
 
-## Honest limitation: permissions and O_EXCL are best-effort
+## Permissions and O_EXCL are enforced on POSIX
 
-The **owner-only file mode** and the **atomic exclusive-create** (`O_EXCL`-style)
-guarantee are **best-effort pending a host primitive**. The library expresses the
-intent, and the deterministic-cleanup and privacy-minimal-bookkeeping guarantees
-hold, but on some platforms the precise file permissions and truly-atomic
-exclusive creation depend on a host facility that is not yet wired.
+The **owner-only 0600 file mode** and the **truly-atomic exclusive create**
+(`O_EXCL`) are **really enforced on POSIX**, not best-effort: a single `open(2)`
+syscall in the isolated `Smtplib.Spooling` unit both creates-new-or-fails and
+sets the owner-only mode, so there is no TOCTOU window and no moment where the
+file exists with wider permissions. This is the environment the bundled
+`Backends.Default_Network` (GNAT.Sockets) host backend targets. A **non-POSIX
+host** would supply its own secure-create primitive honouring the same contract
+(atomic exclusive create + owner-only mode).
 
-Mitigations for the caller:
+Defence-in-depth for the caller (still recommended):
 
 - Place the spool directory on a **private, owner-only** filesystem location
   (e.g. a per-user or per-service directory with restrictive parent
   permissions), never a world-readable or shared path such as a global `/tmp`.
 - Prefer `Memory_Only` spooling when the message fits, to avoid touching disk.
 - Dispose sealed messages promptly to unlink their spool files early.
-
-This limitation is also recorded in the [threat model](threat-model.md).

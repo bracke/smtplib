@@ -5,7 +5,7 @@
 - [Secret handling](secret-handling.md) — how credentials and tokens are held,
   wiped, and kept out of diagnostics.
 - [Temporary files](temporary-files.md) — spool-file creation, cleanup, and the
-  best-effort permission limitation.
+  atomic owner-only (0600) permission enforcement on POSIX.
 
 ## Secure defaults (section 4)
 

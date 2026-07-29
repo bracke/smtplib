@@ -22,11 +22,11 @@ closed, and `Configuration.Finalize` rejects any TLS-required setup that relies
 on it. Everything else — the full address/envelope, header, MIME, serialization,
 spooling, network, SASL, session, transaction, configuration, submission,
 pooling, async, and diagnostics stack — is implemented, tested, documented, and
-linked to invariants. Two further properties are **best-effort / bounded** and
-are listed plainly under [Known limitations](#known-limitations-not-passing),
-not marked as passing.
+linked to invariants. One further property (async / pool blocked-checkout
+deadline) is **bounded** and is listed plainly under
+[Known limitations](#known-limitations-not-passing), not marked as passing.
 
-Totals at this revision: **416 AUnit tests green**; GNATprove **515 checks
+Totals at this revision: **417 AUnit tests green**; GNATprove **515 checks
 proved, 0 unproved, 0 justified** at `--level=2`.
 
 ## Legend
@@ -78,7 +78,7 @@ proved, 0 unproved, 0 justified** at `--level=2`.
 | SER-001 | enforced | deterministic planning + streaming, stable fingerprint | SER-MIXED-001, SER-PLAIN-001, SER-HTML-001 | — |
 | SER-002 | enforced | exact planned size verified at stream end | SER-MIXED-001, SER-QP-001, SER-PLAIN-001 | — |
 | SER-004 | enforced | sealed message immutable, byte-stable, exact-size | SEAL-001, SPOOL-MEM-001, SPOOL-SPILL-001 | — |
-| SPOOL-001 | enforced | secure create + deterministic cleanup (see limitation) | SPOOL-FILE-001, SPOOL-POLICY-001, SPOOL-NAME-001, SPOOL-LIMIT-001, SPOOL-INT-001 | — |
+| SPOOL-001 | enforced | atomic POSIX secure create (O_EXCL + 0600) + deterministic cleanup | SPOOL-FILE-001, SPOOL-PERM-001, SPOOL-POLICY-001, SPOOL-NAME-001, SPOOL-LIMIT-001, SPOOL-INT-001 | — |
 | TLS-001 | enforced | verification on by default; disabling is traceable | TLS-VERIFY-001/002/003 | — |
 | TLS-002 | enforced | failed STARTTLS closes, no plaintext fallback | TLS-STARTTLS-003/004, TLS-VERIFY-003 | — |
 | TLS-003 | enforced | success discards pre-TLS caps, re-EHLOs | TLS-STARTTLS-002/005 | — |
@@ -163,7 +163,7 @@ it. All are implemented and tested **except** as noted under
 | reuse / pooling / async | SMTP-REUSE-001, POOL-001/002, ASYNC-001/002/003 | SMTP-REUSE-*, POOL-*, ASYNC-* | pass (see async limitation) |
 | partial acceptance / acceptance unknown / safe retries | TXN-003/004, SUBMIT-001/003 | RCPT-*, SUBMIT-UNKNOWN-*, RETRY-* | pass |
 | structured diagnostics / privacy filtering | DIAG-001/002 | DIAG-*, DIAG-REDACT-* | pass |
-| bounded spooling / sealing | SER-004, SPOOL-001 | SEAL-*, SPOOL-* | pass (see spool limitation) |
+| bounded spooling / sealing | SER-004, SPOOL-001 | SEAL-*, SPOOL-* | pass |
 | deterministic tests, scripted server, hostile suite, fault injection, fuzzing | — | full suite, HOSTILE-*, FAULT-*, FUZZ-* | pass |
 | concurrency tests | POOL-002, ASYNC-002 | POOL-CAP/SHUT, ASYNC-002 | pass |
 | GNATprove | REL-001 | `--prove` gate | pass (515/0/0) |
@@ -185,15 +185,7 @@ These are stated plainly here and in the registry / threat model. They are
    backends). This is the single item that keeps V1 from being *unconditionally*
    feature-complete.
 
-2. **Spool permissions and O_EXCL are best-effort** (`SPOOL-001`). Owner-only
-   file mode and truly-atomic exclusive create express intent; the
-   deterministic-cleanup and privacy-minimal-bookkeeping guarantees hold, but the
-   precise permissions and atomicity depend on a host primitive that is not yet
-   wired. Callers must place the spool directory on a private, owner-only path,
-   or prefer `Memory_Only` spooling. See
-   [`docs/security/temporary-files.md`](../security/temporary-files.md).
-
-3. **Async / pool blocked-checkout deadline** (`POOL-002`). A checkout deadline
+2. **Async / pool blocked-checkout deadline** (`POOL-002`). A checkout deadline
    and cancellation are honoured *before* a task blocks (an already-expired
    deadline or tripped token returns immediately). A task already blocked in the
    FIFO waiter queue is released by a returning session, cancellation, or pool

@@ -311,6 +311,7 @@ private
       Backend_Not_Supported,
       No_Directory,
       Over_Limit,
+      Already_Exists,   --  exclusive create refused: the spool path already exists
       File_Error,
       Serialize_Error);
 

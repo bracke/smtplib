@@ -85,11 +85,14 @@ explicit, traceable duplicate-risk acknowledgement. See
 
 ### Temporary-file exposure
 Spool files are created only in the configured directory, under an unpredictable
-name, with exclusive create-new-or-fail semantics and owner-only access intent,
-and are unlinked deterministically on every path (SPOOL-001). Bookkeeping stores
-no subject, address, credential, or full path. **Limitation:** the exact file
-mode and atomic exclusive-create are **best-effort pending a host primitive** —
-see [temporary files](temporary-files.md).
+name, by a single atomic POSIX `open(2)` that both creates-new-or-fails
+(`O_EXCL`, no TOCTOU window) and sets owner-only `0600` permissions in the same
+syscall, and are unlinked deterministically on every path (SPOOL-001).
+Bookkeeping stores no subject, address, credential, or full path. On POSIX (the
+environment the host network backend targets) the permissions and atomic
+exclusive-create are really enforced; a non-POSIX host supplies its own
+secure-create primitive honouring the same contract — see
+[temporary files](temporary-files.md).
 
 ### Content substitution
 A finalized message is immutable with a stable identity; serialization is
@@ -133,9 +136,10 @@ submission transfers explicitly, with no aliasing of caller-stack data
   runtime, the operating system (swap, core dumps, scheduler buffers), or an
   external library (the TLS or crypto backend, the network stack) may have made.
   A secret may persist in memory or on disk beyond the library's reach.
-- **Spool permissions are best-effort.** As above — the owner-only file mode and
-  atomic exclusive-create depend on a host facility not yet wired. Keep the spool
-  directory on a private filesystem location.
+- **Spool permissions are POSIX-scoped.** The owner-only `0600` mode and the
+  atomic exclusive-create are really enforced on POSIX via `open(2)`; a non-POSIX
+  host would need its own secure-create primitive. As defence in depth, keep the
+  spool directory on a private filesystem location.
 - **File spooling persists message content to disk.** Enabling a file spool
   backend deliberately writes body and attachments to the filesystem.
 - **Backend honesty is assumed.** Verification, minimum version, and channel

@@ -60,9 +60,11 @@ When a spool file is created (invariant SPOOL-001):
   working directory;
 - under an **unpredictable name** derived from the injected `Random_Source` — not
   a counter, pid, or timestamp;
-- with **exclusive create-new-or-fail** semantics, so a spool never overwrites or
-  races onto an existing path;
-- with **restrictive owner-only access intent**;
+- with **truly-atomic exclusive create-new-or-fail** semantics (a single POSIX
+  `open(2)` with `O_EXCL`), so a spool never overwrites or races onto an existing
+  path and there is no check-then-create (TOCTOU) window;
+- with **owner-only `0600` permissions set atomically at creation** — the same
+  `open(2)` sets the mode, so the file never exists with wider permissions;
 - and it is **unlinked deterministically** when the store is disposed or
   finalized — on success and on every failure path alike, so no partial or
   orphaned spool file is left behind.
@@ -70,14 +72,13 @@ When a spool file is created (invariant SPOOL-001):
 Bookkeeping records only sizes and an opaque basename — never the subject,
 addresses, credentials, or a full source path.
 
-> **Honest limitation — best-effort permissions.** The restrictive
-> owner-only permission and the exclusive-create (`O_EXCL`-style) guarantee are
-> **best-effort pending a host primitive**. The library expresses the intent and
-> the deterministic-cleanup guarantee holds, but on some platforms the exact file
-> mode and atomic exclusive-create depend on a host facility that is not yet
-> wired. Treat the spool directory as sensitive: place it on a private,
-> owner-only filesystem location, not a world-readable or shared path. See the
-> [temporary-file guide](../security/temporary-files.md) and the
+> **POSIX scope.** The owner-only `0600` mode and the atomic exclusive-create are
+> really enforced on POSIX — the environment the bundled host network backend
+> targets — by one `open(2)` syscall in the isolated `Smtplib.Spooling` unit. A
+> non-POSIX host would supply its own secure-create primitive honouring the same
+> contract. As defence in depth, treat the spool directory as sensitive: place it
+> on a private, owner-only filesystem location, not a world-readable or shared
+> path. See the [temporary-file guide](../security/temporary-files.md) and the
 > [threat model](../security/threat-model.md).
 
 ## Optional integrity digest

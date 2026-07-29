@@ -596,6 +596,11 @@ procedure Check_Smtplib is
       Forbid ("AWS");
       Forbid_Host_Io ("Ada.Directories");
       Forbid_Host_Io ("Ada.Streams.Stream_IO");
+      --  The POSIX secure-create primitive (Interfaces.C + GNAT.OS_Lib) is host
+      --  I/O, permitted only in the isolated spool/file-source units exactly like
+      --  the Stream_IO/Directories exemptions above, and forbidden everywhere else.
+      Forbid_Host_Io ("Interfaces.C");
+      Forbid_Host_Io ("GNAT.OS_Lib");
    end Check_File;
 
    procedure Check_Dependency_Boundary is

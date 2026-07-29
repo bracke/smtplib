@@ -5,6 +5,8 @@ with Ada.Directories;
 with Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Interfaces;
+with Interfaces.C;
+with System;
 
 with Smtplib;
 with Smtplib.Addresses;
@@ -225,6 +227,35 @@ package body Spooling_Tests is
       Sio.Close (F);
    end Overwrite;
 
+   --  Read the low permission bits (st_mode & 0777) of Path via POSIX stat(2),
+   --  to assert a spool file was created owner-only 0600. POSIX / this
+   --  environment: on x86-64 Linux glibc, struct stat is 144 bytes and st_mode
+   --  (a 4-byte mode_t) sits at byte offset 24. A non-POSIX host test would bind
+   --  its own permission reader; the property under test -- 0600 at creation --
+   --  is what matters.
+   Stat_Size : constant := 144;
+   type Byte_Buffer is array (0 .. Stat_Size - 1) of Interfaces.C.unsigned_char;
+
+   function C_Stat
+     (Path : Interfaces.C.char_array; Buf : System.Address)
+      return Interfaces.C.int
+     with Import, Convention => C, External_Name => "stat";
+
+   function File_Mode (Path : String) return Natural is
+      use type Interfaces.C.int;
+      Buf  : aliased Byte_Buffer := [others => 0];
+      Rc   : Interfaces.C.int;
+      Mode : Natural := 0;
+   begin
+      Rc := C_Stat (Interfaces.C.To_C (Path), Buf'Address);
+      Assert (Rc = 0, "stat succeeds on the spool file");
+      --  st_mode is 4 bytes little-endian at offset 24.
+      for I in reverse 24 .. 27 loop
+         Mode := Mode * 256 + Natural (Buf (I));
+      end loop;
+      return Mode mod 8#1000#;   --  st_mode & 0777
+   end File_Mode;
+
    ---------------------------------------------------------------------------
    --  Small builder helpers
    ---------------------------------------------------------------------------
@@ -413,8 +444,9 @@ package body Spooling_Tests is
    end Test_Spill_Transition;
 
    ---------------------------------------------------------------------------
-   --  SPOOL-FILE-001: file spool created with exclusive creation (a second
-   --  create at a forced name fails, no clobber) and cleaned up after finalize.
+   --  SPOOL-FILE-001: file spool created with truly-atomic exclusive creation
+   --  (a POSIX O_EXCL open; a second create at a forced name fails EEXIST with no
+   --  clobber -- no TOCTOU precheck) and cleaned up after finalize.
    ---------------------------------------------------------------------------
 
    procedure Test_File_Exclusive (T : in out Fixture) is
@@ -440,17 +472,47 @@ package body Spooling_Tests is
          Assert (Count_Files (Dir) = 1, "one spool file exists");
 
          --  Second seal forces the SAME name while the first file still exists:
-         --  exclusive create-new-or-fail must refuse it (no clobber).
+         --  the atomic O_EXCL open must refuse it (EEXIST, no clobber).
          Sp.Seal (Msg, Plan, Sp.File_Spool (Dir), Rand,
                   Sealed => SM2, Outcome => O2);
          Assert (not Sp.Is_Success (O2), "exclusive create refuses a forced name");
          Assert (Smtplib.Errors.Message_Key (Sp.Error (O2))
-                 = "smtplib.spooling.file-error",
-                 "forced-name collision reports a file error");
+                 = "smtplib.spooling.already-exists",
+                 "forced-name collision reports the already-exists error");
          Assert (Count_Files (Dir) = 1, "the existing spool file was not clobbered");
       end;
       Assert (Count_Files (Dir) = 0, "spool files unlinked after finalize");
    end Test_File_Exclusive;
+
+   ---------------------------------------------------------------------------
+   --  SPOOL-PERM-001: a freshly created spool file has owner-only 0600
+   --  permissions, set atomically at creation by the POSIX secure-create open.
+   ---------------------------------------------------------------------------
+
+   procedure Test_File_Permissions (T : in out Fixture) is
+      pragma Unreferenced (T);
+      Dir   : constant String := Gen_Dir & "/spool_perms";
+      Src_H : aliased Mem.Memory_Source (Body_Text'Access);
+      Msg   : M.Finalized_Message;
+      Plan  : Ser.Serialization_Plan;
+      Rand  : Counter_Random;
+   begin
+      Fresh_Dir (Dir);
+      Build_Message (Src_H, Msg, Plan);
+      declare
+         SM : Sp.Sealed_Message;
+         O  : Sp.Seal_Outcome;
+      begin
+         Sp.Seal (Msg, Plan, Sp.File_Spool (Dir), Rand,
+                  Sealed => SM, Outcome => O);
+         Assert (Sp.Is_Success (O), "file seal succeeds");
+         Assert (Sp.Is_File_Backed (SM), "the spool is file-backed");
+         Assert (Count_Files (Dir) = 1, "exactly one spool file exists");
+         Assert (File_Mode (Only_File (Dir)) = 8#600#,
+                 "SPOOL-PERM-001: the spool file is owner-only 0600 at creation");
+      end;
+      Assert (Count_Files (Dir) = 0, "the spool file was unlinked after finalize");
+   end Test_File_Permissions;
 
    ---------------------------------------------------------------------------
    --  SPOOL-NAME-001: two seals with the injected random yield DIFFERENT spool
@@ -615,6 +677,9 @@ package body Spooling_Tests is
       Suite.Add_Test (Caller.Create
         ("SPOOL-FILE-001: file spool exclusive create + cleanup",
          Test_File_Exclusive'Access));
+      Suite.Add_Test (Caller.Create
+        ("SPOOL-PERM-001: spool file is owner-only 0600 at creation",
+         Test_File_Permissions'Access));
       Suite.Add_Test (Caller.Create
         ("SPOOL-NAME-001: unpredictable, non-colliding spool names",
          Test_Unpredictable_Names'Access));

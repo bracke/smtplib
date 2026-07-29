@@ -6,6 +6,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- **Real POSIX secure spool-file creation (`SPOOL-001`).** File-backed spool
+  files are now created by a single atomic `open(2)`
+  (`O_WRONLY | O_CREAT | O_EXCL`, mode `0600`) in the isolated `Smtplib.Spooling`
+  unit: the exclusive create-new-or-fail closes the former check-then-create
+  (TOCTOU) window, and owner-only `0600` permissions are set in the same syscall
+  (the file never exists with wider permissions). Enforced on POSIX — the
+  environment the bundled host network backend targets; a non-POSIX host supplies
+  its own secure-create primitive honouring the same contract. New
+  `SPOOL-PERM-001` test asserts `st_mode & 0777 = 0600`; `SPOOL-FILE-001` now
+  asserts the atomic-`O_EXCL` collision path (an `already-exists` error). This
+  closes the previously documented best-effort spool-permissions / `O_EXCL`
+  limitation.
+
 ### Added
 
 - Phase 21d: the final release step — acceptance matrix, reproducible source

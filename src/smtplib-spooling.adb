@@ -1,7 +1,13 @@
 --  Host-I/O dependencies: Ada.Streams.Stream_IO is private-withed by the spec
---  (visible in this body); Ada.Directories and the protocol octet-sink interface
---  are added here. All spooling host I/O is isolated to this single unit.
+--  (visible in this body) and drives the read-back of a frozen spool file;
+--  Ada.Directories and the protocol octet-sink interface are added here. The
+--  secure create path uses a minimal POSIX binding (Interfaces.C + GNAT.OS_Lib);
+--  see the "Secure temporary-file creation" section below. All spooling host I/O
+--  -- Stream_IO, Ada.Directories, and the POSIX primitive -- is isolated to this
+--  single unit; the tools/check_smtplib boundary audit exempts it alone.
 with Ada.Directories;
+with Interfaces.C;
+with GNAT.OS_Lib;
 with Smtplib.Protocol;
 
 package body Smtplib.Spooling is
@@ -11,8 +17,11 @@ package body Smtplib.Spooling is
    package Dirs renames Ada.Directories;
    package MS renames Smtplib.Message_Sources;
    package Ser renames Smtplib.Serialization;
+   package OS renames GNAT.OS_Lib;
 
    use type Smtplib.Limits.Limit_Value;
+   use type Interfaces.C.int;
+   use type OS.File_Descriptor;
 
    Read_Chunk : constant := 4096;
 
@@ -50,6 +59,8 @@ package body Smtplib.Spooling is
             return E (Invalid_Input, "smtplib.spooling.no-directory");
          when Over_Limit =>
             return E (Limit_Exceeded, "smtplib.spooling.over-limit");
+         when Already_Exists =>
+            return E (Conflict, "smtplib.spooling.already-exists");
          when File_Error =>
             return E (Unavailable, "smtplib.spooling.file-error");
          when Serialize_Error =>
@@ -136,10 +147,86 @@ package body Smtplib.Spooling is
    --  Secure temporary-file creation (SECURITY-SENSITIVE)
    --
    --  Unpredictable name (from the injected Random_Source), a configured spool
-   --  directory (NEVER the current working directory), exclusive
-   --  create-new-or-fail, and restrictive permissions. See Restrict_To_Owner
-   --  for the permission-handling note.
+   --  directory (NEVER the current working directory), and a single atomic POSIX
+   --  open(2) that both creates-new-or-fails and sets owner-only permissions --
+   --  see Secure_Create below.
    ---------------------------------------------------------------------------
+
+   --  POSIX secure-create primitive (host-isolated to this spool unit).
+   --
+   --  One open(2) syscall performs BOTH security-critical steps ATOMICALLY:
+   --    * O_CREAT or O_EXCL -- create-new-or-fail. If the path already exists the
+   --      call fails with EEXIST, so a spool never overwrites or races onto an
+   --      existing path. This is a TRUE exclusive create: there is no
+   --      Ada.Directories.Exists precheck and therefore no TOCTOU window between
+   --      a check and the create.
+   --    * mode 8#600# -- the file is created owner-only (rw-------) in the SAME
+   --      syscall, so it never exists on disk with wider (umask-derived)
+   --      permissions for even an instant.
+   --
+   --  POSIX-ONLY. The open(2) flag values below are the POSIX/Linux <fcntl.h>
+   --  ABI, matching the environment the GNAT.Sockets host network backend
+   --  targets. A non-POSIX host would supply its own secure-create primitive
+   --  here; the contract it must honour is exactly "atomic exclusive create +
+   --  owner-only mode". The returned int is directly a GNAT.OS_Lib file
+   --  descriptor, written and closed with GNAT.OS_Lib.Write / Close.
+
+   O_Wronly : constant Interfaces.C.int := 8#000001#;   --  O_WRONLY
+   O_Creat  : constant Interfaces.C.int := 8#000100#;   --  O_CREAT
+   O_Excl   : constant Interfaces.C.int := 8#000200#;   --  O_EXCL
+
+   --  O_WRONLY | O_CREAT | O_EXCL. The three flag bits are disjoint, so the sum
+   --  equals their bitwise-or (Interfaces.C.int is signed, with no "or").
+   Create_Flags : constant Interfaces.C.int := O_Wronly + O_Creat + O_Excl;
+
+   Owner_Rw : constant Interfaces.C.unsigned := 8#600#; --  rw------- (mode_t)
+
+   EEXIST : constant Integer := 17;                     --  POSIX/Linux errno
+
+   --  int open(const char *path, int flags, mode_t mode). Bound with the mode
+   --  argument fixed: this call site is always the create case (O_CREAT), which
+   --  always supplies a mode. On the SysV/AMD64 ABI the variadic mode is passed
+   --  identically to a fixed third argument.
+   function C_Open
+     (Path  : Interfaces.C.char_array;
+      Flags : Interfaces.C.int;
+      Mode  : Interfaces.C.unsigned) return Interfaces.C.int
+     with Import, Convention => C, External_Name => "open";
+
+   --  Atomically create Path owner-only-exclusive and return its descriptor.
+   --  Ok is False on any failure; Reason distinguishes Already_Exists (EEXIST,
+   --  the exclusive-create-fails path) from a generic File_Error.
+   procedure Secure_Create
+     (Path   : String;
+      Fd     : out OS.File_Descriptor;
+      Reason : out Spool_Failure;
+      Ok     : out Boolean)
+   is
+      Raw : Interfaces.C.int;
+   begin
+      Fd     := OS.Invalid_FD;
+      Reason := File_Error;
+      Ok     := False;
+
+      Raw := C_Open (Interfaces.C.To_C (Path), Create_Flags, Owner_Rw);
+      if Raw < 0 then
+         if OS.Errno = EEXIST then
+            Reason := Already_Exists;   --  exclusive create refused a collision
+         else
+            Reason := File_Error;
+         end if;
+         return;
+      end if;
+
+      Fd     := OS.File_Descriptor (Raw);
+      Reason := No_Failure;
+      Ok     := True;
+   exception
+      when others =>
+         Fd     := OS.Invalid_FD;
+         Reason := File_Error;
+         Ok     := False;
+   end Secure_Create;
 
    function Hex_Digit (N : Octet) return Character is
      (if N < 10
@@ -162,56 +249,53 @@ package body Smtplib.Spooling is
       return "smtplib-spool-" & Hex & ".tmp";
    end Random_Name;
 
-   --  Best-effort restriction of a freshly created spool file to owner-only
-   --  access. Standard Ada exposes no chmod, so enforcement here relies on the
-   --  spool directory being owner-only and the process umask; the concrete
-   --  Phase-17 backend may tighten this with a host primitive. Kept as an
-   --  explicit seam so the security intent is visible and localized.
-   procedure Restrict_To_Owner (Path : String) is
-      pragma Unreferenced (Path);
-   begin
-      null;
-   end Restrict_To_Owner;
-
    --  Create a fresh spool file for Target under Policy's directory with an
-   --  unpredictable name. Exclusive: Ada has no O_EXCL, so we refuse an existing
-   --  path (a residual TOCTOU window is closed in practice by the unpredictable
-   --  name). Never uses the current directory. On success Target records the
-   --  directory and opaque basename (privacy-minimal: no subject/addresses/full
-   --  path) and File_Live is set so cleanup will unlink it.
+   --  unpredictable name, atomically (Secure_Create): exclusive create-new-or-
+   --  fail AND owner-only 0600 in a single syscall -- no TOCTOU window and no
+   --  moment where the file exists with wider permissions. Never uses the current
+   --  directory. On success Target records the directory and opaque basename
+   --  (privacy-minimal: no subject/addresses/full path) and File_Live is set so
+   --  cleanup will unlink it. Reason carries the structured failure on Ok = False.
    procedure Create_Spool_File
      (Target : in out Sealed_Message;
       Policy : Spool_Policy;
       Random : in out Smtplib.Extensions.Random_Source'Class;
-      Handle : out Sio.File_Type;
+      Handle : out OS.File_Descriptor;
+      Reason : out Spool_Failure;
       Ok     : out Boolean)
    is
       Dir  : constant String := Dir_Store.To_String (Policy.Dir);
       Base : constant String := Random_Name (Random);
       Path : constant String := Dir & "/" & Base;
    begin
-      Ok := False;
+      Handle := OS.Invalid_FD;
+      Reason := File_Error;
+      Ok     := False;
 
       if Dir = "" then                 --  never the current working directory
+         Reason := No_Directory;
          return;
       end if;
       if 1 > Policy.Max_Files then      --  spool-file-count bound
-         return;
-      end if;
-      if Dirs.Exists (Path) then        --  exclusive: never clobber/race a path
+         Reason := Over_Limit;
          return;
       end if;
 
-      Sio.Create (Handle, Sio.Out_File, Path);
-      Restrict_To_Owner (Path);
+      Secure_Create (Path, Handle, Reason, Ok);
+      if not Ok then
+         return;
+      end if;
 
       Target.Dir       := Dir_Store.Clamp (Dir);
       Target.Name      := Name_Store.Clamp (Base);
       Target.File_Live := True;
+      Reason := No_Failure;
       Ok := True;
    exception
       when others =>
-         Ok := False;
+         Handle := OS.Invalid_FD;
+         Reason := File_Error;
+         Ok     := False;
    end Create_Spool_File;
 
    ---------------------------------------------------------------------------
@@ -230,7 +314,7 @@ package body Smtplib.Spooling is
       Wrote_File  : Boolean       := False;   --  a spool file was created
       Total       : Octet_Count   := 0;
       Mem_Used    : Natural       := 0;       --  bytes staged in Target.Mem
-      Handle      : Sio.File_Type;
+      Handle      : OS.File_Descriptor := OS.Invalid_FD;
    end record;
 
    --  Primitive operations declared immediately after the type (before the
@@ -254,16 +338,18 @@ package body Smtplib.Spooling is
    end Append_Memory;
 
    procedure Ensure_File (Sink : in out Spool_Sink'Class; Ok : out Boolean) is
+      Reason : Spool_Failure;
    begin
       if Sink.Wrote_File then
          Ok := True;
          return;
       end if;
       Create_Spool_File
-        (Sink.Target.all, Sink.Policy.all, Sink.Random.all, Sink.Handle, Ok);
+        (Sink.Target.all, Sink.Policy.all, Sink.Random.all,
+         Sink.Handle, Reason, Ok);
       if not Ok then
          Sink.Failed      := True;
-         Sink.Fail_Reason := File_Error;
+         Sink.Fail_Reason := Reason;
          return;
       end if;
       Sink.Wrote_File := True;
@@ -272,7 +358,8 @@ package body Smtplib.Spooling is
    procedure Write_File
      (Sink : in out Spool_Sink'Class; Data : Octet_Array; Ok : out Boolean)
    is
-      Buf : Stream_Element_Array (1 .. Stream_Element_Offset (Data'Length));
+      Buf     : Stream_Element_Array (1 .. Stream_Element_Offset (Data'Length));
+      Written : Integer;
    begin
       if Data'Length = 0 then
          Ok := True;
@@ -282,8 +369,14 @@ package body Smtplib.Spooling is
          Buf (Stream_Element_Offset (I - Data'First + 1)) :=
            Stream_Element (Data (I));
       end loop;
-      Sio.Write (Sink.Handle, Buf);
-      Ok := True;
+      Written := OS.Write (Sink.Handle, Buf'Address, Integer (Buf'Length));
+      if Written /= Integer (Buf'Length) then   --  short write / disk full
+         Sink.Failed      := True;
+         Sink.Fail_Reason := File_Error;
+         Ok := False;
+      else
+         Ok := True;
+      end if;
    exception
       when others =>
          Sink.Failed      := True;
@@ -490,7 +583,12 @@ package body Smtplib.Spooling is
          if Policy.Kind = File_Only then
             Ensure_File (Snk, File_Ok);
             if not File_Ok then
-               Fail_With (File_Error);
+               --  Surface the structured reason Ensure_File recorded (e.g. an
+               --  exclusive-create collision reports Already_Exists, not a
+               --  generic file error).
+               Fail_With
+                 ((if Snk.Fail_Reason = No_Failure
+                   then File_Error else Snk.Fail_Reason));
                return;
             end if;
          end if;
@@ -498,8 +596,9 @@ package body Smtplib.Spooling is
          Ser.Serialize (Message, Plan, Snk, Context, SO);
 
          if Snk.Failed or else not Ser.Is_Success (SO) then
-            if Snk.Wrote_File and then Sio.Is_Open (Snk.Handle) then
-               Sio.Close (Snk.Handle);
+            if Snk.Wrote_File and then Snk.Handle /= OS.Invalid_FD then
+               OS.Close (Snk.Handle);
+               Snk.Handle := OS.Invalid_FD;
             end if;
             Fail_With
               ((if Snk.Failed then Snk.Fail_Reason else Serialize_Error));
@@ -508,8 +607,9 @@ package body Smtplib.Spooling is
 
          --  Freeze the store.
          if Snk.Wrote_File then
-            if Sio.Is_Open (Snk.Handle) then
-               Sio.Close (Snk.Handle);
+            if Snk.Handle /= OS.Invalid_FD then
+               OS.Close (Snk.Handle);
+               Snk.Handle := OS.Invalid_FD;
             end if;
             Sealed.State := File_Backed;
          else
