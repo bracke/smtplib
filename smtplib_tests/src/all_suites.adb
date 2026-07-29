@@ -3,6 +3,9 @@ with Core_Tests;
 with Error_Tests;
 with Limit_Tests;
 with Diagnostics_Tests;
+with Xtext_Tests;
+with Address_Tests;
+with Envelope_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -14,6 +17,9 @@ package body All_Suites is
       Error_Tests.Add_Tests (Result);
       Limit_Tests.Add_Tests (Result);
       Diagnostics_Tests.Add_Tests (Result);
+      Xtext_Tests.Add_Tests (Result);
+      Address_Tests.Add_Tests (Result);
+      Envelope_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;

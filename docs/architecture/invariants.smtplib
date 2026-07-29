@@ -87,3 +87,69 @@ integration-tests: none
 proof: none
 release-gate-status: planned
 security-relevance: low
+
+id: ADDR-001
+title: Local parts are never silently case-folded
+statement: A local part preserves its exact semantic content. Comparison is policy-driven: Local_Parts_Equal requires an explicit case policy, and the library never case-folds a local part on its own. Serialization re-quotes only when required and never alters case.
+packages: Smtplib.Addresses
+enforcement: contract, construction
+unit-tests: ADDR-CMP-001, ADDR-CMP-002, ADDR-LOCAL-006
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: ADDR-002
+title: Domain comparison is case-insensitive and locale-independent
+statement: DNS domains compare case-insensitively over ASCII labels using an in-library ASCII fold that never depends on the C locale (never Ada.Characters.Handling). Non-ASCII octets compare exactly.
+packages: Smtplib.Addresses
+enforcement: construction
+unit-tests: ADDR-DOMAIN-003, ADDR-DOMAIN-004
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: ENV-001
+title: The null reverse path is an explicit typed value
+statement: The null reverse path "<>" is a distinct typed value (Addresses.Null_Reverse_Path with Is_Null True), never an empty forward path. A forward path can never represent "<>".
+packages: Smtplib.Addresses, Smtplib.Envelopes
+enforcement: type-system, construction
+unit-tests: ENV-NULL-001, ENV-NULL-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: ENV-002
+title: Forward paths are never null
+statement: Every forward path carries a mailbox and can never be the null reverse path. Parsing "<>" as a forward path is rejected.
+packages: Smtplib.Addresses, Smtplib.Envelopes
+enforcement: type-system, construction
+unit-tests: ENV-FWD-001, ENV-FWD-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: ENV-003
+title: Recipient identifiers are stable
+statement: Each recipient is assigned a stable, transaction-local identifier at insertion; identifiers are preserved for the envelope's whole life and are reproduced identically when the same recipients are added in the same order.
+packages: Smtplib.Envelopes
+enforcement: construction
+unit-tests: ENV-ID-001, ENV-ID-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: ENV-004
+title: Recipient order and duplicates are preserved
+statement: An envelope preserves recipient insertion order and any duplicate recipients; it never deduplicates.
+packages: Smtplib.Envelopes
+enforcement: construction
+unit-tests: ENV-DUP-001, ENV-DUP-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low

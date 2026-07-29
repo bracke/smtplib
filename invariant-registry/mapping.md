@@ -18,3 +18,9 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | CORE-002 | No hidden global mutable state | 1 | planned |
 | CORE-003 | External processing is bounded | 1 | enforced |
 | CORE-004 | Public semantic text is UTF-8 | 1 | planned |
+| ADDR-001 | Local parts are never silently case-folded | 2 | enforced |
+| ADDR-002 | Domain comparison is case-insensitive and locale-independent | 2 | enforced |
+| ENV-001 | The null reverse path is an explicit typed value | 2 | enforced |
+| ENV-002 | Forward paths are never null | 2 | enforced |
+| ENV-003 | Recipient identifiers are stable | 2 | enforced |
+| ENV-004 | Recipient order and duplicates are preserved | 2 | enforced |
