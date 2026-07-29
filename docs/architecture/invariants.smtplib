@@ -427,3 +427,58 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: high
+
+id: TLS-001
+title: TLS verification is on by default and disabling it is traceable
+statement: A TLS configuration built by the safe constructor Smtplib.Tls.Make_Settings always verifies the peer certificate and the hostname, verifies to a minimum of TLS 1.2, and trusts the system store, with no parameter that can turn verification off -- the secure posture is fixed by construction. The ONLY way to obtain settings with verification disabled is Smtplib.Tls.Unsafe.Settings_Without_Verification, whose result records the Tls_Without_Verification unsafe choice in the settings so the decision is visible and propagated through every layer that carries them. Backend honesty is mandatory: a Tls_Backend that cannot enforce a requested security property (verification, minimum version, channel binding) must report a non-Handshake_Ok status, and the orchestration treats every such status as a fail-closed error rather than proceeding unverified.
+packages: Smtplib.Tls, Smtplib.Tls.Unsafe, Smtplib.Tls.Starttls
+enforcement: type-system, construction, contract
+unit-tests: TLS-VERIFY-001, TLS-VERIFY-002, TLS-VERIFY-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: TLS-002
+title: A failed STARTTLS closes the connection with no plaintext fallback
+statement: When STARTTLS fails -- the server refuses the 220, the backend handshake fails or reports verification failure, or the post-TLS re-negotiation breaks -- the orchestration closes the connection, never resumes plaintext SMTP, and marks the session not reusable. No further plaintext command is ever issued after a failed STARTTLS: the routine returns a fail-closed result carrying a structured error and the Session_Not_Reusable warning, and the connection is not used again. There is no plaintext fallback path.
+packages: Smtplib.Tls.Starttls
+enforcement: construction, contract
+unit-tests: TLS-STARTTLS-003, TLS-STARTTLS-004, TLS-VERIFY-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: TLS-003
+title: A successful STARTTLS discards pre-TLS capabilities and re-EHLOs
+statement: After a successful STARTTLS upgrade the orchestration discards ALL pre-TLS capabilities through Capabilities.After_Starttls (which issues a fresh generation one past the pre-TLS snapshot and flags it post-TLS), re-sends EHLO on the encrypted connection, parses the new capability set, and re-evaluates policy against it, exposing "TLS active + post-TLS capabilities" as the precondition state. No authentication happens before that final post-TLS EHLO. A capability that appears only after the upgrade is seen in the post-TLS snapshot, and a pre-TLS-only capability is gone; the generation is bumped so a transaction prepared against the older generation is detectably stale.
+packages: Smtplib.Tls.Starttls, Smtplib.Capabilities
+enforcement: construction, contract
+unit-tests: TLS-STARTTLS-002, TLS-STARTTLS-005
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: PROXY-001
+title: Proxy credentials are never exposed in diagnostics
+statement: Proxy credentials are held privately in Proxy_Settings and are never rendered: there is no accessor that returns the username or password text, only Has_Credentials. Every structured error the HTTP CONNECT and SOCKS5 negotiators produce is credential-free -- no message key, context, or argument carries the username or password -- so a redacted failure can be logged safely even when authentication is attempted or rejected. Credentials reach only the wire (an HTTP Basic header or the RFC 1929 sub-negotiation), never a diagnostic.
+packages: Smtplib.Proxies
+enforcement: construction, review
+unit-tests: PROXY-CONNECT-005, PROXY-CONNECT-006, PROXY-SOCKS5-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: PROXY-002
+title: HTTP Basic over a cleartext proxy requires an explicit opt-in
+statement: The HTTP CONNECT negotiator refuses to send HTTP Basic credentials over an unencrypted proxy connection unless the caller explicitly opts in through Allow_Basic_Over_Cleartext. Without the opt-in, a Username_Password configuration over a Plaintext proxy transport is refused with a Tunnel_Policy_Refused / Permission_Denied error before any bytes are written, so a reusable secret is never sent in the clear by default. The negotiators are bounded tunnel negotiators, not a general HTTP client: they parse one bounded status line and header block (HTTP CONNECT) or one bounded reply (SOCKS5) and reject malformed, rejected, or over-length replies.
+packages: Smtplib.Proxies
+enforcement: construction, contract
+unit-tests: PROXY-CONNECT-005
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high

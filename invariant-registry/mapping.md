@@ -49,3 +49,8 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | SER-002 | Exact planned size is verified | 11 | enforced |
 | SER-004 | A sealed message is immutable, byte-stable, repeatable, and exact-size | 12 | enforced |
 | SPOOL-001 | Spool files are securely created and deterministically cleaned up | 12 | enforced |
+| TLS-001 | TLS verification is on by default and disabling it is traceable | 13 | enforced |
+| TLS-002 | A failed STARTTLS closes the connection with no plaintext fallback | 13 | enforced |
+| TLS-003 | A successful STARTTLS discards pre-TLS capabilities and re-EHLOs | 13 | enforced |
+| PROXY-001 | Proxy credentials are never exposed in diagnostics | 13 | enforced |
+| PROXY-002 | HTTP Basic over a cleartext proxy requires an explicit opt-in | 13 | enforced |
