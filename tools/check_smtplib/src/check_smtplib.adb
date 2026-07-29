@@ -112,6 +112,8 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-diagnostics.ads");
       Need_File ("src/smtplib-extensions.ads");
       Need_File ("src/smtplib-unsafe.ads");
+      Need_File ("src/smtplib-headers.ads");
+      Need_File ("src/smtplib-headers-unsafe.ads");
 
       --  The foundational invariants must be registered.
       Need_File ("docs/architecture/invariants.smtplib");

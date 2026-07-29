@@ -273,3 +273,36 @@ integration-tests: none
 proof: partial
 release-gate-status: enforced
 security-relevance: high
+
+id: HDR-001
+title: Header values never contain CR or LF
+statement: Every semantic header value stored by Smtplib.Headers is validated at construction and can never contain a bare CR, LF, NUL, any other control character, or malformed UTF-8. Make_Semantic_Text, Make_Field_Name, Make_Message_Id, Make_Date, the typed setters, and Add_Custom_Field all reject such input with a structured error, so a stored value carries only unfolded semantic content and can never introduce a line break. The Headers.Unsafe opaque-field escape hatch, though the value is caller-asserted, still rejects any CR, LF, NUL, or control octet before storing.
+packages: Smtplib.Headers, Smtplib.Headers.Unsafe
+enforcement: construction, contract
+unit-tests: HDR-VAL-001, HDR-VAL-002, HDR-NAME-002, HDR-UNSAFE-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: HDR-002
+title: Only the serializer folds headers
+statement: Smtplib.Headers stores unfolded semantic header content and exposes no operation that folds, wraps, encodes, or otherwise serializes a header. Header folding and encoded-word generation are performed exclusively by the Phase 11 serializer (Smtplib.Internal.Codecs.Folding) operating on the semantic values; the Headers layer never produces a wire "Name: value" line, so a folded or illegally wrapped header can never originate here.
+packages: Smtplib.Headers, Smtplib.Internal.Codecs.Folding
+enforcement: construction, review
+unit-tests: HDR-VAL-001, HDR-CUSTOM-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: HDR-003
+title: Singleton header multiplicity is enforced
+statement: The Header_Set collection holds at most one of each modeled RFC 5322 message-level field (Date, From, Sender, Reply-To, To, Cc, Bcc, Subject, Message-ID, In-Reply-To, References, MIME-Version). Each typed setter rejects a second occurrence with a structured smtplib.header.duplicate-singleton error rather than silently replacing it, so the Phase 10 builder controls any replacement explicitly. Only safe custom fields and opaque fields are repeatable, and the configured header-count limit is enforced when any field is added.
+packages: Smtplib.Headers
+enforcement: type-system, construction
+unit-tests: HDR-DUP-001, HDR-FROM-001, HDR-LIMIT-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium

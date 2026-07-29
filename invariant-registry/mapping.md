@@ -35,3 +35,6 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | NET-001 | A live connection has exactly one logical owner | 5 | enforced |
 | NET-002 | Network deadlines are monotonic, never wall-clock | 5 | enforced |
 | SMTP-001 | Only valid protocol transitions occur, invalid rejected before any wire write | 6 | enforced |
+| HDR-001 | Header values never contain CR or LF | 7 | enforced |
+| HDR-002 | Only the serializer folds headers | 7 | enforced |
+| HDR-003 | Singleton header multiplicity is enforced | 7 | enforced |
