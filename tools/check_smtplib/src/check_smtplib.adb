@@ -122,6 +122,7 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-serialization.ads");
       Need_File ("src/smtplib-serialization-sinks.ads");
       Need_File ("src/smtplib-serialization-sinks-files.ads");
+      Need_File ("src/smtplib-spooling.ads");
 
       --  The foundational invariants must be registered.
       Need_File ("docs/architecture/invariants.smtplib");
@@ -134,14 +135,16 @@ procedure Check_Smtplib is
    --  internal layer separation lands when the packages exist).
    procedure Check_File (Full : String; Name : String) is
       --  Host file I/O (Stream_IO, Directories) is isolated to the file-backed
-      --  content source, mirroring how GNAT.Sockets is isolated to the network
-      --  backend. That single unit is exempt from the host-I/O forbids; every
-      --  other src/ unit is not.
+      --  content source, the file sink, and the spooling unit, mirroring how
+      --  GNAT.Sockets is isolated to the network backend. Those units alone are
+      --  exempt from the host-I/O forbids; every other src/ unit is not.
       File_Source_Unit : constant Boolean :=
         Name = "smtplib-message_sources-files.ads"
         or else Name = "smtplib-message_sources-files.adb"
         or else Name = "smtplib-serialization-sinks-files.ads"
-        or else Name = "smtplib-serialization-sinks-files.adb";
+        or else Name = "smtplib-serialization-sinks-files.adb"
+        or else Name = "smtplib-spooling.ads"
+        or else Name = "smtplib-spooling.adb";
 
       procedure Forbid (Pkg : String) is
       begin

@@ -47,3 +47,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | SUBMIT-002 | Message identity is stable across retries | 10 | enforced |
 | SER-001 | Serialization is deterministic | 11 | enforced |
 | SER-002 | Exact planned size is verified | 11 | enforced |
+| SER-004 | A sealed message is immutable, byte-stable, repeatable, and exact-size | 12 | enforced |
+| SPOOL-001 | Spool files are securely created and deterministically cleaned up | 12 | enforced |

@@ -405,3 +405,25 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: medium
+
+id: SER-004
+title: A sealed message is immutable, byte-stable, repeatable, and exact-size
+statement: Sealing serializes a finalized message exactly once into a bounded spool store and freezes it. The resulting Sealed_Message is an immutable, byte-stable Content_Source: it declares Random_Access repeatability, an exact size known after sealing, seekability, and Stable content. Re-reading it any number of times (whether the bytes live in memory or in a spool file) yields the byte-identical octet sequence and NEVER re-serializes the message, refolds a header, regenerates a MIME boundary, changes a transfer encoding, or otherwise mutates or re-derives from the original source -- the octets are captured once and only replayed. This upgrades a single-use content source to a repeatable one for a retry, and makes the exact size available for a SIZE announcement. A memory-only spool round-trips byte-identically; a memory-then-file spool spills the buffered bytes plus the remaining stream to a file at the threshold and reads back byte-identically.
+packages: Smtplib.Spooling, Smtplib.Message_Sources.Spooling
+enforcement: construction, contract
+unit-tests: SEAL-001, SPOOL-MEM-001, SPOOL-SPILL-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: SPOOL-001
+title: Spool files are securely created and deterministically cleaned up
+statement: A file-backed spool never leaks and never clobbers. Spool files are created only in a configured spool directory (never the current working directory), under an unpredictable name derived from the injected Random_Source (not a counter, pid, or timestamp), with exclusive create-new-or-fail semantics so a spool never overwrites or races onto an existing path (a second create at a forced name fails), and with restrictive owner-only access intent. Every spool file is unlinked deterministically when the store is disposed or finalized -- on success and on any failure path (over-limit, serialize failure, mid-write file error) alike -- so no partial or orphaned spool file is ever left behind. Spool bookkeeping records only sizes and an opaque file basename; it never embeds the message subject, addresses, credentials, or a full source path. Spooling is disabled unless an explicitly permitted policy is supplied. All spooling host I/O is isolated to the single Smtplib.Spooling unit.
+packages: Smtplib.Spooling
+enforcement: construction, runtime-check
+unit-tests: SPOOL-FILE-001, SPOOL-FAIL-001, SPOOL-NAME-001, SPOOL-LIMIT-001, SPOOL-INT-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
