@@ -21,9 +21,9 @@ Test organization:
 - **Fixtures** — a corpus under `smtplib_tests/tests/fixtures/` (smtp, addresses,
   headers, mime, authentication, tls, proxies, hostile), with generated
   artifacts under `tests/generated/`.
-- **Fuzzing** — the parsers (reply parser, address/header/MIME parsers) are
-  driven by a deterministic fuzz corpus so a crash or an over-read is
-  reproducible.
+- **Adversarial suites** (`HOSTILE-*`, `FAULT-*`, `FUZZ-*`) — a hostile-server
+  suite, a fault-injection harness, and a deterministic mutation fuzzer. See
+  [Adversarial testing](#adversarial-testing) below.
 
 Determinism is a property under test, not just a convenience: serializing the
 same finalized message twice must produce byte-identical output (invariants
@@ -35,6 +35,67 @@ Run them:
 ```sh
 cd smtplib_tests && alr build && ./bin/tests
 ```
+
+## Adversarial testing
+
+Three suites attack the stack the way a hostile peer or a failing environment
+would. All are deterministic — no wall-clock randomness (a seeded in-crate
+PRNG), no sleeps (explicit synchronization and the manual clock) — and run
+offline against the Phase-5 scripted server, the TLS double, and the manual
+clock.
+
+### Hostile-server suite (`HOSTILE-*`)
+
+Drives the full session / transaction / auth stack (and, where a bound lives,
+the parser directly) against a scripted server exhibiting each hostile
+behaviour, and for each asserts the security envelope: **bounded loops and
+allocation** (no runaway), **no exception escape** (a structured result/error
+instead), **no leaked session / spool / secret**, a **stable outcome
+classification**, and **close-on-uncertainty** (a desynced or uncertain session
+ends `Must_Reconnect` or closed, never reused). Scenarios: an incomplete
+greeting (connection closes mid-220); an over-long multiline reply (rejected
+bounded); oversized capability line/count; a 334 auth-challenge loop (bounded
+abort); a challenge over the size limit; slow, fragmented, clock-driven I/O (the
+deadline fires); a close after the DATA terminator (→ `Unknown`) and after
+`BDAT LAST` (→ `Unknown`); invalid UTF-8 in reply text (handled, decisions rest
+on the code); inconsistent multiline codes (strict reject); pre-TLS plaintext
+capabilities that never survive the STARTTLS boundary; an unsolicited following
+reply that is never merged into the current one; and a reply flood parsed one at
+a time. No auth error ever carries a secret octet.
+
+### Fault-injection harness (`FAULT-*`)
+
+Injects failures at the injection points and asserts graceful, structured
+handling plus resource cleanup: connection **read failure** (greeting phase),
+**write failure** and **partial write** (EHLO phase); **content-source failure**
+mid-DATA (the transaction fails safely and the source is closed — no leak);
+**octet-sink failure** at each output position during serialization (every
+refusal fails deterministically with a structured outcome and no exception);
+**cancellation** at the open, transaction, and quit phases (a cancelled
+transaction is never `Accepted` and advises a reconnect; QUIT always leaves the
+session `Closed`); and **deadline** expiry at the greeting phase. Each asserts
+exactly one terminal outcome, that handles are closed, that no secret leaks into
+an error, and a safe reuse classification.
+
+### Deterministic mutation fuzzing (`FUZZ-*`)
+
+A seeded fuzzer (a fixed PRNG seed list — no OS randomness, so runs reproduce)
+mutates a recorded seed corpus and feeds it to each parser target — the reply
+parser, capability parser, enhanced-status parser, address parsers, header value
+validation, MIME media-type/parameter parsing (including the RFC 2231 extended
+encoding), xtext decode, base64 decode, quoted-printable decode, and the proxy
+CONNECT / SOCKS5 reply parsers. For **any** input the target must never raise,
+never over-read, always terminate, and return a structured result (accept or a
+bounded error); base64 and xtext additionally round-trip exactly. A
+minimization helper (`Fuzz_Support.Minimize`, exercised by `FUZZ-MIN-001`)
+shrinks a failing input to a minimal reproducer.
+
+The seed list and per-target corpus are recorded in
+[`../../smtplib_tests/tests/fixtures/hostile/fuzz_seeds.md`](../../smtplib_tests/tests/fixtures/hostile/fuzz_seeds.md),
+which also documents how to run a longer campaign (raise `Default_Rounds` in
+`fuzz_tests.adb`). The default campaign is bounded and fast. To date the fuzzer
+has found no library defect; a real crash/over-read/unbounded case would be
+minimized, added as a regression fixture there, and the library fixed.
 
 ## Conformance guide
 

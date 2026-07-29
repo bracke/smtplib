@@ -178,13 +178,17 @@ package Scripted_Servers is
                  and then Final'Length <= Max_Reply_Bytes;
 
    --  Wait for a BDAT command, read the announced number of payload octets,
-   --  capture them, then stage Reply.
+   --  capture them, then stage Reply. If Then_Close is set, the connection is
+   --  closed once the whole chunk has been received instead of replying (models
+   --  a close after BDAT LAST -- final-reply loss on the chunking path).
    --  @param Matcher The command matched (defaults to a BDAT prefix).
    --  @param Reply The reply after the chunk is captured.
+   --  @param Then_Close Whether to drop the connection instead of replying.
    --  @return The BDAT-exchange step.
    function On_Bdat
-     (Matcher : Command_Matcher := Match_Anything;
-      Reply   : String := "") return Step
+     (Matcher    : Command_Matcher := Match_Anything;
+      Reply      : String := "";
+      Then_Close : Boolean := False) return Step
      with Pre => Reply'Length <= Max_Reply_Bytes;
 
    --  Close the connection unconditionally when this step is reached.

@@ -8,6 +8,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 21b: the adversarial test suites — a hostile-server suite (`HOSTILE-*`),
+  a fault-injection harness (`FAULT-*`), and a deterministic, seeded mutation
+  fuzzer (`FUZZ-*`), all in the test crate. The hostile suite drives the full
+  session/transaction/auth stack against a scripted server exhibiting each
+  hostile behaviour (incomplete greeting, over-long multiline, oversized
+  capabilities, a bounded auth-challenge loop and over-size challenge, slow
+  clock-driven I/O, close after the DATA terminator and after `BDAT LAST`,
+  invalid-UTF-8 reply text, inconsistent codes, plaintext past the STARTTLS
+  boundary, unsolicited replies, and a reply flood), asserting bounded loops and
+  allocation, no exception escape, no leaked session/spool/secret, a stable
+  outcome, and close-on-uncertainty. The fault harness injects
+  read/write/partial-write, content-source, octet-sink, cancellation, and
+  deadline faults at each reachable phase and asserts structured handling with
+  resource cleanup. The fuzzer mutates a recorded seed corpus
+  (`smtplib_tests/tests/fixtures/hostile/fuzz_seeds.md`) against every parser
+  target — reply, capability, enhanced-status, address, header value, MIME
+  media-type/parameter + RFC 2231, xtext, base64, quoted-printable, and the
+  proxy CONNECT/SOCKS5 reply parsers — proving each never raises, over-reads, or
+  fails to terminate, with a minimization helper for reproducers. The fuzzer
+  found no library defect. The scripted server double gained a `Then_Close`
+  option on `On_Bdat` to model final-reply loss on the chunking path.
 - Phase 21a: the default network backend over `GNAT.Sockets`.
   `Smtplib.Backends.Default_Network` supplies concrete implementations of the
   backend-neutral resolver, connector, and connection interfaces, with all

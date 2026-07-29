@@ -146,8 +146,9 @@ package body Scripted_Servers is
       Close_After => Then_Close);
 
    function On_Bdat
-     (Matcher : Command_Matcher := Match_Anything;
-      Reply   : String := "") return Step is
+     (Matcher    : Command_Matcher := Match_Anything;
+      Reply      : String := "";
+      Then_Close : Boolean := False) return Step is
      (Kind        => Kind_Bdat,
       Matcher     => Matcher,
       Reply       => Reply_Text.Of_String (Reply),
@@ -155,7 +156,7 @@ package body Scripted_Servers is
       Fragments   => 1,
       Delay_By    => 0.0,
       Capture     => False,
-      Close_After => False);
+      Close_After => Then_Close);
 
    function Hang_Up return Step is
      (Kind        => Kind_Hang_Up,
@@ -355,7 +356,12 @@ package body Scripted_Servers is
    procedure Finish_Bdat (Conn : in out Scripted_Connection) is
    begin
       Conn.Mode := Awaiting_Command;
-      Stage_Text (Conn, Conn.Pending_Final);
+      if Conn.Pending_Close then
+         Conn.Closed := True;
+         Conn.Pending_Close := False;
+      else
+         Stage_Text (Conn, Conn.Pending_Final);
+      end if;
    end Finish_Bdat;
 
    procedure Handle_Command
@@ -405,6 +411,7 @@ package body Scripted_Servers is
             when Kind_Bdat =>
                Conn.Bdat_Remaining := Parse_Bdat_Size (Command);
                Conn.Pending_Final := S.Reply;
+               Conn.Pending_Close := S.Close_After;
                Conn.Mode := Collecting_Bdat;
                Advance_Step (Conn);
                if Conn.Bdat_Remaining = 0 then
