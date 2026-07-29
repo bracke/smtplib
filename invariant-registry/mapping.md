@@ -45,3 +45,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | TXN-005 | BINARYMIME requires CHUNKING and BDAT | 9 | enforced |
 | MIME-003 | Date, Message-ID, and boundaries are frozen at finalization | 10 | enforced |
 | SUBMIT-002 | Message identity is stable across retries | 10 | enforced |
+| SER-001 | Serialization is deterministic | 11 | enforced |
+| SER-002 | Exact planned size is verified | 11 | enforced |

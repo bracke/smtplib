@@ -8,6 +8,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 11: serialization planning, the streaming serializer, and octet sinks.
+  `Smtplib.Serialization` -- a two-step, fully deterministic path from a
+  finalized message to on-wire octets. `Plan` computes -- BEFORE MAIL FROM and
+  without ever opening a content source -- every serialization decision: the
+  profile (`Strict_Traditional`, `Modern_Compatible` (default), `Native_Utf8`,
+  `Preserve_Preencoded`), per-header folding / encoded-word use, per-parameter
+  RFC 2231 extended encoding, the body transport requirement (7bit/8bit/binary),
+  the SMTPUTF8 requirement, the source-repeatability summary, the serialized
+  `Size_Estimate` (Exact when every source is exact-size and every encoding is
+  size-deterministic -- base64 and verbatim bodies -- else an upper bound with an
+  `Exact_Size_Unavailable` warning, since a quoted-printable body's length
+  depends on unread content), accumulated warnings, transformation restrictions,
+  per-entity path diagnostics, and a stable 64-bit plan fingerprint. `Serialize`
+  streams the bare RFC 5322 / MIME message to an octet sink -- folded headers,
+  the frozen MIME boundaries in node order, preamble/epilogue, and each leaf's
+  transfer-encoded content read on the fly -- maintains canonical CRLF, counts
+  the produced octets and verifies them against the plan's exact size (SER-002),
+  honours cancellation/deadlines, closes every content source it opens even on
+  early failure, reports the failing entity path, and never mutates the plan.
+  `Smtplib.Serialization.Sinks` provides composable built-in sinks (counting,
+  null, bounded-memory, Ada-stream, hashing-observer, and the SMTP DATA and BDAT
+  adapters) plus `Smtplib.Serialization.Sinks.Files` (host file I/O isolated like
+  the file content source). CRITICAL layering (SER-003): the serializer applies
+  NO SMTP dot-transparency and NO CRLF.CRLF terminator -- those are added only by
+  the DATA / BDAT adapter sinks at the transport boundary. Invariants SER-001
+  (deterministic, byte-stable + fingerprint), SER-002 (exact size verified), and
+  SER-003 (framing separation, extended to the serializer) registered; test IDs
+  `SER-*` with byte-exact fixtures under `smtplib_tests/tests/fixtures/mime/`.
 - Phase 10: message builder, immutable message, and envelope derivation.
   `Smtplib.Messages` -- a MUTABLE builder with dedicated typed setters per known
   RFC 5322 field (Set_From/Set_Sender/Add_To/Add_Cc/Add_Bcc/Set_Subject/

@@ -119,6 +119,9 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-message_sources-serialized.ads");
       Need_File ("src/smtplib-mime.ads");
       Need_File ("src/smtplib-messages.ads");
+      Need_File ("src/smtplib-serialization.ads");
+      Need_File ("src/smtplib-serialization-sinks.ads");
+      Need_File ("src/smtplib-serialization-sinks-files.ads");
 
       --  The foundational invariants must be registered.
       Need_File ("docs/architecture/invariants.smtplib");
@@ -136,7 +139,9 @@ procedure Check_Smtplib is
       --  other src/ unit is not.
       File_Source_Unit : constant Boolean :=
         Name = "smtplib-message_sources-files.ads"
-        or else Name = "smtplib-message_sources-files.adb";
+        or else Name = "smtplib-message_sources-files.adb"
+        or else Name = "smtplib-serialization-sinks-files.ads"
+        or else Name = "smtplib-serialization-sinks-files.adb";
 
       procedure Forbid (Pkg : String) is
       begin

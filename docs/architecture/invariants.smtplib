@@ -156,10 +156,10 @@ security-relevance: low
 
 id: SER-003
 title: SMTP framing and content-transfer codecs live outside MIME serialization
-statement: SMTP transport framing is separate from MIME serialization. The content-transfer codecs (base64, quoted-printable, encoded words, and header folding) are byte-exact and deterministic: encode and decode round-trip without loss, identical input yields identical output regardless of how a stream is split at chunk boundaries, and line framing uses canonical CRLF. The SMTP DATA transformer applies dot transparency and CRLF canonicalization and emits the CRLF.CRLF terminator, and the BDAT engine frames a message into exact-length chunks -- both entirely outside MIME serialization, on the raw octet stream, so a MIME entity is never aware of, and never performs, protocol framing. Feeding the same body as one slice, byte by byte, or split at any offset yields byte-identical wire output, and BDAT declared lengths always equal emitted lengths.
-packages: Smtplib.Internal.Codecs.Base64, Smtplib.Internal.Codecs.Quoted_Printable, Smtplib.Internal.Codecs.Encoded_Words, Smtplib.Internal.Codecs.Folding, Smtplib.Protocol.Data, Smtplib.Protocol.Bdat
+statement: SMTP transport framing is separate from MIME serialization. The content-transfer codecs (base64, quoted-printable, encoded words, and header folding) are byte-exact and deterministic: encode and decode round-trip without loss, identical input yields identical output regardless of how a stream is split at chunk boundaries, and line framing uses canonical CRLF. The MIME serializer (Smtplib.Serialization) produces the bare RFC 5322 message with canonical CRLF and applies NO SMTP dot transparency and NO CRLF.CRLF terminator; those framing steps belong exclusively to the transport and are applied only by the DATA and BDAT adapter sinks (Smtplib.Serialization.Sinks). The SMTP DATA transformer applies dot transparency and CRLF canonicalization and emits the CRLF.CRLF terminator, and the BDAT engine frames a message into exact-length chunks -- both entirely outside MIME serialization, on the raw octet stream, so a MIME entity is never aware of, and never performs, protocol framing. Feeding the same body as one slice, byte by byte, or split at any offset yields byte-identical wire output, and BDAT declared lengths always equal emitted lengths.
+packages: Smtplib.Internal.Codecs.Base64, Smtplib.Internal.Codecs.Quoted_Printable, Smtplib.Internal.Codecs.Encoded_Words, Smtplib.Internal.Codecs.Folding, Smtplib.Protocol.Data, Smtplib.Protocol.Bdat, Smtplib.Serialization, Smtplib.Serialization.Sinks
 enforcement: construction, contract
-unit-tests: MIME-B64-002, MIME-B64-003, MIME-B64-005, MIME-QP-004, MIME-QP-005, SMTP-DATA-001, SMTP-DATA-007, SMTP-DATA-009, BDAT-001, BDAT-004
+unit-tests: MIME-B64-002, MIME-B64-003, MIME-B64-005, MIME-QP-004, MIME-QP-005, SMTP-DATA-001, SMTP-DATA-007, SMTP-DATA-009, BDAT-001, BDAT-004, SER-003-001
 integration-tests: SMTP-DATA-016, BDAT-005
 proof: none
 release-gate-status: enforced
@@ -383,3 +383,25 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: low
+
+id: SER-001
+title: Serialization is deterministic
+statement: Serialization planning and streaming are fully deterministic. Planning reads only the finalized message, the profile, and the resource limits -- never an ambient clock, process id, task id, filesystem order, hash-table iteration order, or random state, and it never opens a content source -- so the same message and profile always yield the same plan, including the same size estimate and the same stable plan fingerprint (a hash over every recorded decision). Streaming replays the plan and, because the message's Date, Message-ID, and MIME boundaries are frozen at finalization and no ambient input is read, serializing the same finalized message and plan twice produces byte-identical output.
+packages: Smtplib.Serialization
+enforcement: construction
+unit-tests: SER-MIXED-001, SER-PLAIN-001, SER-HTML-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: SER-002
+title: Exact planned size is verified
+statement: When the plan reports an exact serialized size, the streaming serializer counts the octets it produces and verifies the final count equals the plan's exact size, failing with a structured size-mismatch error rather than emitting output that disagrees with the announced size (so a SIZE advertised before MAIL FROM is always honoured). An exact size is computed from source-size metadata and the size-deterministic encodings only: base64 and verbatim 7bit/8bit/binary bodies over exact-size sources are exact, while a quoted-printable body -- whose length depends on the unread content -- yields an upper-bound size with an Exact_Size_Unavailable warning, so an exact plan is only ever claimed when it can be met.
+packages: Smtplib.Serialization
+enforcement: runtime-check, construction
+unit-tests: SER-MIXED-001, SER-QP-001, SER-PLAIN-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium

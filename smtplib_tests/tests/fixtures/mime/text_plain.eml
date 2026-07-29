@@ -1,0 +1,10 @@
+Date: 19 Jul 2026 10:00:00 +0000
+From: alice@example.com
+To: bob@example.com
+Message-ID: <fixed@example.com>
+Subject: Hi
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Hello

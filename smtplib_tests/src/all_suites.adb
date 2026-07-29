@@ -22,6 +22,7 @@ with Header_Tests;
 with Message_Source_Tests;
 with Mime_Tests;
 with Message_Tests;
+with Serialization_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -52,6 +53,7 @@ package body All_Suites is
       Message_Source_Tests.Add_Tests (Result);
       Mime_Tests.Add_Tests (Result);
       Message_Tests.Add_Tests (Result);
+      Serialization_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;
