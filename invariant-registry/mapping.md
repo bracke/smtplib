@@ -27,3 +27,8 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | SER-003 | Content-transfer codecs are byte-exact and deterministic | 3 | planned |
 | MIME-004 | Encoded words never split a multibyte character | 3 | enforced |
 | MIME-005 | Header folding never emits an illegal fold | 3 | enforced |
+| SMTP-REPLY-INV-001 | The reply parser never over-reads past one complete reply | 4 | enforced |
+| SMTP-REPLY-INV-002 | The reply parser rejects over-limit input before unbounded accumulation | 4 | enforced |
+| SMTP-REPLY-INV-003 | Protocol decisions never depend on reply text | 4 | enforced |
+| CAP-INV-001 | Capability tokens fold case-insensitively and preserve order | 4 | enforced |
+| CAP-INV-002 | A post-STARTTLS capability generation discards the pre-TLS capabilities | 4 | enforced |

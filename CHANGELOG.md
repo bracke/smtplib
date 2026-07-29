@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 4: SMTP reply model and EHLO capability model. `Smtplib.Protocol_Replies`
+  -- immutable bounded reply values (three-digit code, class, multiline text with
+  preserved octets, optional RFC 3463 enhanced status) and a streaming,
+  hostile-input-aware reply parser with a bounded carry state: incremental Feed
+  with exact bytes-consumed, one complete reply at a time (next-reply bytes left
+  unconsumed), Strict/Compatible multiline handling, and structured rejection of
+  over-limit, malformed, and truncated input before unbounded accumulation.
+  `Smtplib.Capabilities` -- immutable EHLO capability snapshots: known keyword set
+  (SIZE/8BITMIME/SMTPUTF8/PIPELINING/ENHANCEDSTATUSCODES/STARTTLS/AUTH/DSN/
+  CHUNKING/BINARYMIME/REQUIRETLS plus recognized-but-inert HELP/VRFY/EXPN/ETRN)
+  with typed SIZE and AUTH parameters, preserved unknown lines, ASCII
+  case-insensitive tokens, order preservation, duplicate rules, pre/post-TLS
+  status, and a session-local generation number with a pure post-STARTTLS
+  discard/new-generation transition. Invariants SMTP-REPLY-INV-001..003 and
+  CAP-INV-001..002 registered; test IDs `SMTP-REPLY-*`, `SMTP-ENH-*`, `CAP-*`,
+  `CAP-DUP-*`; SMTP reply fuzz-corpus seeds under `tests/fixtures/smtp/`.
 - Phase 3: byte-exact content-transfer codecs under the internal hierarchy
   `Smtplib.Internal.Codecs`. `Base64` (RFC 4648) with one-shot and streaming
   carry-state encode/decode, exact output-size calculation, and validated

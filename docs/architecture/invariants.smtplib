@@ -186,3 +186,57 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: medium
+id: SMTP-REPLY-INV-001
+title: The reply parser never over-reads past one complete reply
+statement: The streaming reply parser consumes octets only up to and including the terminator of the first complete reply (or the offending byte on failure); any trailing octets that belong to the next reply are left unconsumed and reported through the consumed count. Feeding the same input as one chunk, byte by byte, or split at any boundary yields an identical parse and identical bytes-consumed.
+packages: Smtplib.Protocol_Replies
+enforcement: construction, contract
+unit-tests: SMTP-REPLY-001, SMTP-REPLY-002, SMTP-REPLY-003, SMTP-REPLY-014
+integration-tests: none
+proof: partial
+release-gate-status: enforced
+security-relevance: high
+
+id: SMTP-REPLY-INV-002
+title: The reply parser rejects over-limit input before unbounded accumulation
+statement: The reply parser enforces the reply-line-length, reply-line-count, and total-reply-size bounds (the smaller of the supplied Resource_Limits and its own compile-time storage ceilings) and rejects an over-limit reply with a structured smtplib.smtp.reply-too-large error before any unbounded growth. Bare CR, bare LF, non-numeric or out-of-range codes, and bad separators are rejected as malformed; a mid-reply connection closure is reported as a distinct incomplete failure.
+packages: Smtplib.Protocol_Replies
+enforcement: construction, runtime-check
+unit-tests: SMTP-REPLY-006, SMTP-REPLY-007, SMTP-REPLY-008, SMTP-REPLY-009, SMTP-REPLY-010, SMTP-REPLY-011, SMTP-REPLY-012
+integration-tests: none
+proof: partial
+release-gate-status: enforced
+security-relevance: high
+
+id: SMTP-REPLY-INV-003
+title: Protocol decisions never depend on reply text
+statement: A reply's protocol meaning is carried entirely by its three-digit code, its derived classification, and its optional enhanced status code. The human-readable reply text is preserved octet-for-octet for diagnostics only, and no classification or acceptance decision reads it. An enhanced status is parsed only when the leading token matches the class.subject.detail grammar and its class digit agrees with the reply code's class; its absence never fails the parse.
+packages: Smtplib.Protocol_Replies
+enforcement: construction, review
+unit-tests: SMTP-REPLY-005, SMTP-ENH-001, SMTP-ENH-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: CAP-INV-001
+title: Capability tokens fold case-insensitively and preserve order
+statement: EHLO capability keyword and AUTH mechanism tokens are compared with an in-library ASCII case fold that never depends on the C locale. A snapshot preserves the server's line order across known and unknown capabilities alike, preserves unknown capability lines verbatim, and unions repeated AUTH mechanisms in first-seen order. A repeated boolean keyword stays present (first entry kept, warning recorded); a conflicting SIZE fails in Strict mode and resolves to the smallest value with a warning in Compatible mode.
+packages: Smtplib.Capabilities
+enforcement: construction, contract
+unit-tests: CAP-001, CAP-002, CAP-003, CAP-004, CAP-DUP-001, CAP-DUP-002, CAP-DUP-003, CAP-DUP-004
+integration-tests: none
+proof: partial
+release-gate-status: enforced
+security-relevance: medium
+
+id: CAP-INV-002
+title: A post-STARTTLS capability generation discards the pre-TLS capabilities
+statement: The post-STARTTLS capability transition produces a fresh snapshot whose generation number is one past the pre-TLS snapshot and that is flagged post-TLS; it carries none of the pre-TLS capabilities and shares nothing with the old snapshot but its successor generation number. This lets a transaction prepared against an older generation be detected as stale.
+packages: Smtplib.Capabilities
+enforcement: construction
+unit-tests: CAP-005
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
