@@ -8,6 +8,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 10: message builder, immutable message, and envelope derivation.
+  `Smtplib.Messages` -- a MUTABLE builder with dedicated typed setters per known
+  RFC 5322 field (Set_From/Set_Sender/Add_To/Add_Cc/Add_Bcc/Set_Subject/
+  Set_Reply_To/Set_Date/Set_Message_Id/Set_In_Reply_To/Set_References/
+  Set_Mime_Version/Set_Mime_Root, plus safe custom fields), never a generic
+  standard-field inserter -- that FINALIZES into an immutable, limited
+  `Finalized_Message` (a frozen `Header_Set` + `Mime_Tree`). Finalize validates
+  (From present, Sender required when From has multiple mailboxes, Date and
+  Message-ID present-or-generated, MIME root present and valid, singleton
+  multiplicity and header limits re-asserted, Bcc policy) and FREEZES the Date,
+  the Message-ID, and every MIME multipart boundary ONCE from three injected,
+  statically linked providers (a clock, a Message-ID generator, and a boundary
+  provider) so a retry re-serializes byte-identical values -- the core reads no
+  ambient clock, pid, or random. The Bcc header is omitted by default while the
+  Bcc recipients are retained as semantic envelope data (an explicit policy can
+  include the header). `Derive_Envelope` is a separate explicit operation:
+  reverse path = Sender-else-first-From, recipients = To + Cc + semantic Bcc in
+  order with duplicates preserved and an empty result rejected; deriving twice
+  yields the same envelope with the same stable recipient identifiers. The
+  finalized message is a limited value filled through an out parameter and read
+  by reference (no giant by-value returns). Invariants MIME-003 and SUBMIT-002
+  (seed) registered; test IDs `MSG-*`, `BCC-*`, `DERIVE-*`.
 - Phase 9: MIME model. `Smtplib.Mime` -- an immutable, bounded, acyclic MIME
   entity tree stored as a flat node arena where a leaf's content is a REFERENCE
   to a `Message_Sources.Content_Source`, never inlined, so the tree stays a small

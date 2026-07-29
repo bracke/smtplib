@@ -9,8 +9,8 @@ tests, proof, security relevance).
 **Status values:** `planned` (not yet enforced), `enforced` (code + a green unit
 test), `proven` (also covered by proof or a durable/adapter conformance test).
 
-**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `SRC-*`, `MIME-*`, `MSG-*`, `SMTP-*`,
-`NET-*`, `AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
+**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `SRC-*`, `MIME-*`, `MSG-*`, `SUBMIT-*`,
+`SMTP-*`, `NET-*`, `AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
 
 | ID | Title | Phase | Status |
 |----|-------|-------|--------|
@@ -43,3 +43,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | MIME-001 | MIME trees are acyclic and bounded | 9 | enforced |
 | MIME-002 | Multipart child order is stable | 9 | enforced |
 | TXN-005 | BINARYMIME requires CHUNKING and BDAT | 9 | enforced |
+| MIME-003 | Date, Message-ID, and boundaries are frozen at finalization | 10 | enforced |
+| SUBMIT-002 | Message identity is stable across retries | 10 | enforced |

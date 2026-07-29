@@ -361,3 +361,25 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: low
+
+id: MIME-003
+title: Date, Message-ID, and boundaries are frozen at finalization
+statement: When a message builder is finalized into an immutable Message, its Date, its Message-ID, and every MIME multipart boundary delimiter are computed exactly once -- from the injected clock, Message-ID, and boundary providers -- and stored in the finalized value. They are never regenerated afterwards, so a finalized Message re-read or re-serialized for a retry yields byte-identical Date, Message-ID, and boundary delimiters. The core reads no ambient clock, process id, or global random: the values come only from the explicitly injected providers, so a deterministic provider makes finalization fully reproducible. A single MIME leaf has no boundary; each multipart entity is assigned one delimiter in node order.
+packages: Smtplib.Messages
+enforcement: construction
+unit-tests: MSG-RETRY-001, MSG-AUTOGEN-001, MSG-BUILD-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: SUBMIT-002
+title: Message identity is stable across retries
+statement: A finalized Message is immutable and carries a stable identity: its Message-ID and its frozen Date and boundary delimiters do not change for the life of the Message, and every derivation from it is deterministic. Envelope derivation is an explicit, separate operation that never mutates the Message; deriving an envelope twice from the same Message yields the same reverse path, the same forward paths in the same order (duplicates preserved, nothing deduplicated), and the same stable recipient identifiers. The Message is a limited value -- never copied wholesale -- so its identity cannot be accidentally forked by a by-value copy. (Seed: the live-submission retry engine builds on this identity when it lands.)
+packages: Smtplib.Messages
+enforcement: construction
+unit-tests: MSG-RETRY-001, DERIVE-STABLE-001, DERIVE-ORDER-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
