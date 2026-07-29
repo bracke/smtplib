@@ -74,3 +74,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | ASYNC-001 | Asynchronous submission delegates to the synchronous engine | 18 | enforced |
 | ASYNC-002 | Every async handle reaches a terminal state | 18 | enforced |
 | ASYNC-003 | The async queue and registry are bounded | 18 | enforced |
+| DIAG-001 | Diagnostics and progress have no protocol effect | 19 | enforced |
+| DIAG-002 | Privacy filtering runs before any sink invocation | 19 | enforced |

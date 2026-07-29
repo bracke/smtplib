@@ -1,5 +1,8 @@
 --  Smtplib.Submission -- implementation: the send API and the safety-critical
 --  retry driver.
+with Smtplib.Diagnostics;
+with Smtplib.Extensions;
+with Smtplib.Reporting;
 with Smtplib.Serialization.Sinks;
 with Smtplib.Spooling;
 
@@ -9,8 +12,135 @@ package body Smtplib.Submission is
    package U renames Smtplib.Unsafe;
    package Sp renames Smtplib.Spooling;
    package Sinks renames Smtplib.Serialization.Sinks;
+   package Diag renames Smtplib.Diagnostics;
+   package Ext renames Smtplib.Extensions;
+   package Rep_Pkg renames Smtplib.Reporting;
 
    use type Txn.Delivery_Outcome;
+
+   ---------------------------------------------------------------------------
+   --  Diagnostics + progress wiring (section 41, invariants DIAG-001/002)
+   --
+   --  The submission owns one Reporter, built over the sinks the configuration
+   --  carries. It threads a reference to that reporter down the call chain
+   --  through the operation context, so the session engine emits its own
+   --  lifecycle events into the same channel. The reporter redacts every event
+   --  before a sink sees it (DIAG-002) and contains any sink exception
+   --  (DIAG-001); the events emitted here carry only non-sensitive metadata
+   --  (counts, phases, outcome names) -- never an address, subject, body, or
+   --  secret.
+   ---------------------------------------------------------------------------
+
+   --  A non-negative integer as text without the leading blank 'Image adds.
+   function Img (N : Natural) return String is
+      S : constant String := Natural'Image (N);
+   begin
+      return S (S'First + 1 .. S'Last);
+   end Img;
+
+   function Diag_Privacy (M : Cfg.Privacy_Mode) return Diag.Privacy_Mode is
+     (case M is
+         when Cfg.Metadata_Minimal    => Diag.Metadata_Minimal,
+         when Cfg.Redacted_Addresses  => Diag.Redacted_Addresses,
+         when Cfg.Full_Except_Secrets => Diag.Full_Except_Secrets);
+
+   function New_Reporter
+     (Config : Cfg.Client_Configuration) return Rep_Pkg.Reporter is
+     (Rep_Pkg.Make_Reporter
+        (Diagnostics => Cfg.Runtime_Diagnostics (Config),
+         Progress    => Cfg.Runtime_Progress (Config),
+         Privacy     => Diag_Privacy (Cfg.Diagnostics_Privacy (Config))));
+
+   --  Merge a warning list into another (bounded; stays within capacity).
+   function Merge
+     (Into, From : Results.Warning_List) return Results.Warning_List
+   is
+      R : Results.Warning_List := Into;
+   begin
+      for I in 1 .. Results.Length (From) loop
+         R := Results.Append (R, Results.Element (From, I));
+      end loop;
+      return R;
+   end Merge;
+
+   --  Emit one diagnostic event carrying at most two non-sensitive fields.
+   procedure Emit_Ev
+     (Rep  : in out Rep_Pkg.Reporter;
+      Kind : Diag.Event_Kind;
+      Ph   : Errors.Operation_Phase;
+      N1   : String := ""; V1 : String := "";
+      N2   : String := ""; V2 : String := "")
+   is
+      E : Diag.Event := Diag.Make_Event (Kind, Ph);
+   begin
+      if N1'Length > 0 then
+         E := Diag.With_Field (E, N1, V1, Diag.Public_Field);
+      end if;
+      if N2'Length > 0 then
+         E := Diag.With_Field (E, N2, V2, Diag.Public_Field);
+      end if;
+      Rep_Pkg.Emit (Rep, E);
+   end Emit_Ev;
+
+   --  Report one progress snapshot (counts + phase only; privacy-safe).
+   procedure Emit_Progress
+     (Rep        : in out Rep_Pkg.Reporter;
+      Ph         : Ext.Progress_Phase;
+      Att        : Smtplib.Attempt_Count;
+      Recipients : Natural := 0;
+      Serialized : Smtplib.Octet_Count := 0;
+      Has_Total  : Boolean := False)
+   is
+      Update : constant Ext.Progress_Update :=
+        (Phase                => Ph,
+         Bytes_Serialized     => Serialized,
+         Bytes_Transmitted    => Serialized,
+         Known_Total          => Serialized,
+         Has_Total            => Has_Total,
+         Recipients_Processed => Recipients,
+         Attempt              => Att);
+   begin
+      Rep_Pkg.Report (Rep, Update);
+   end Emit_Progress;
+
+   --  Emit the transaction lifecycle events derived from a finished attempt's
+   --  structured result: sender announced, recipients announced (accepted vs
+   --  total), content transferred (the boundary reached), and the transaction
+   --  outcome. These are the transaction-step diagnostics; the session-open
+   --  steps are emitted by the session engine itself.
+   procedure Emit_Txn_Events
+     (Rep : in out Rep_Pkg.Reporter;
+      TR  : Txn.Transaction_Result;
+      Att : Smtplib.Attempt_Count) is
+   begin
+      Emit_Ev
+        (Rep, Diag.Sender_Announced, Errors.Sender_Phase,
+         "attempt", Img (Natural (Att)));
+      Emit_Ev
+        (Rep, Diag.Recipient_Announced, Errors.Recipient_Phase,
+         "accepted", Img (Txn.Accepted_Count (TR)),
+         "total", Img (Txn.Recipient_Result_Count (TR)));
+      Emit_Ev
+        (Rep, Diag.Content_Transferred, Errors.Content_Transfer_Phase,
+         "boundary", Txn.Boundary (TR)'Image);
+      Emit_Ev
+        (Rep, Diag.Transaction_Completed, Errors.Final_Acceptance_Phase,
+         "outcome", Txn.Confidence (TR)'Image);
+   end Emit_Txn_Events;
+
+   --  Serialized-size snapshot for a plan, when it is exactly known.
+   procedure Plan_Size
+     (Plan : Ser.Serialization_Plan;
+      Size : out Smtplib.Octet_Count; Known : out Boolean) is
+   begin
+      if Ser.Is_Exact_Size (Plan) then
+         Size  := Ser.Exact_Size (Plan);
+         Known := True;
+      else
+         Size  := 0;
+         Known := False;
+      end if;
+   end Plan_Size;
 
    --  The largest message the in-memory (no-spool) typed-message path holds.
    --  A larger message must be sealed into a spool or submitted through the
@@ -221,6 +351,9 @@ package body Smtplib.Submission is
         Txn.Prepare
           (Sess.Capabilities (Session), Recipients, Plan,
            Cfg.Transaction_Policy (Config));
+      Rep     : aliased Rep_Pkg.Reporter := New_Reporter (Config);
+      Rep_Ctx : constant Clocks.Operation_Context :=
+        Clocks.With_Reporter (Context, Rep'Access);
    begin
       Begin_Result (Result, Config, Recipients);
 
@@ -230,17 +363,30 @@ package body Smtplib.Submission is
          Result.Err         := Txn.Error (PO);
          Result.Has_Error   := True;
          Result.Reuse       := Sess.Reusability (Session);
+         Emit_Ev
+           (Rep, Diag.Failure_Observed, Errors.Preparation_Phase,
+            "reason", Errors.Message_Key (Txn.Error (PO)));
          Record_Attempt
            (Result, 1, Reached_Preparation, Sub_Preparation_Failed,
             Not_Accepted, Results.Length (Txn.Warnings (PO)), Stop_Local_Error);
+         Result.Notes := Merge (Result.Notes, Rep_Pkg.Warnings (Rep));
          return;
       end if;
 
       declare
-         TR : Txn.Transaction_Result;
+         TR   : Txn.Transaction_Result;
+         Size : Smtplib.Octet_Count;
+         Kn   : Boolean;
       begin
+         Plan_Size (Plan, Size, Kn);
+         Emit_Progress
+           (Rep, Ext.Progress_Transmitting, 1,
+            Env.Recipient_Count (Recipients), Size, Kn);
          Txn.Execute
-           (Session, Txn.Value (PO), Recipients, Source, Context, TR);
+           (Session, Txn.Value (PO), Recipients, Source, Rep_Ctx, TR);
+         Emit_Txn_Events (Rep, TR, 1);
+         Emit_Progress
+           (Rep, Ext.Progress_Completed, 1, Txn.Accepted_Count (TR), Size, Kn);
          Fill_From_Txn (Result, TR);
          Result.Reuse :=
            (if Txn.Advises_Reconnect (TR) then Must_Reconnect
@@ -255,6 +401,7 @@ package body Smtplib.Submission is
                   Src.Is_Stable (Source), 1, 1,
                   Clocks.Cancel_Requested (Context))));
       end;
+      Result.Notes := Merge (Result.Notes, Rep_Pkg.Warnings (Rep));
       Result.Ok := Result.The_Outcome in Sub_Accepted | Sub_Partial;
    end Submit_On_Session;
 
@@ -280,6 +427,10 @@ package body Smtplib.Submission is
           (Retry_Pol.Max_Attempts, Smtplib.Attempt_Count (Max_Recorded_Attempts));
       Att        : Smtplib.Attempt_Count := 1;
       Done       : Boolean := False;
+      Rep        : aliased Rep_Pkg.Reporter := New_Reporter (Config);
+      Rep_Ctx    : constant Clocks.Operation_Context :=
+        Clocks.With_Reporter (Context, Rep'Access);
+      N_Rcpt     : constant Natural := Env.Recipient_Count (Recipients);
    begin
       Begin_Result (Result, Config, Recipients);
 
@@ -289,9 +440,10 @@ package body Smtplib.Submission is
             Open_R   : Sess.Open_Result;
             Decision : Retry_Decision;
          begin
+            Emit_Progress (Rep, Ext.Progress_Connecting, Att, N_Rcpt);
             Sess.Open
               (Sess_Obj, Cfg.To_Session_Config (Config),
-               Cfg.To_Session_Backends (Config), Context, Open_R);
+               Cfg.To_Session_Backends (Config), Rep_Ctx, Open_R);
 
             if not Sess.Is_Open (Open_R) then
                --  A connection/open failure BEFORE any content is a definite
@@ -319,6 +471,11 @@ package body Smtplib.Submission is
                     (Result, Att, Reached_Connection, Sub_Connection_Failed,
                      Not_Accepted, Results.Length (Sess.Warnings (Open_R)),
                      Decision);
+                  if Decision = Retry_Eligible then
+                     Emit_Ev
+                       (Rep, Diag.Failure_Observed, Errors.Retry_Phase,
+                        "decision", Decision'Image);
+                  end if;
                end;
                Sess.Close (Sess_Obj);
 
@@ -344,11 +501,21 @@ package body Smtplib.Submission is
                      Sess.Close (Sess_Obj);
                   else
                      declare
-                        TR : Txn.Transaction_Result;
+                        TR   : Txn.Transaction_Result;
+                        Size : Smtplib.Octet_Count;
+                        Kn   : Boolean;
                      begin
+                        Plan_Size (Plan, Size, Kn);
+                        Emit_Progress
+                          (Rep, Ext.Progress_Transmitting, Att, N_Rcpt,
+                           Size, Kn);
                         Txn.Execute
                           (Sess_Obj, Txn.Value (PO), Recipients, Source,
-                           Context, TR);
+                           Rep_Ctx, TR);
+                        Emit_Txn_Events (Rep, TR, Att);
+                        Emit_Progress
+                          (Rep, Ext.Progress_Completed, Att,
+                           Txn.Accepted_Count (TR), Size, Kn);
                         Decision :=
                           Classify_Retry
                             (Inputs_From_Txn
@@ -362,6 +529,11 @@ package body Smtplib.Submission is
                           (Result, Att, Reached_Final, To_Outcome (TR),
                            To_Confidence (Txn.Confidence (TR)),
                            Results.Length (Txn.Warnings (TR)), Decision);
+                        if Decision = Retry_Eligible then
+                           Emit_Ev
+                             (Rep, Diag.Failure_Observed, Errors.Retry_Phase,
+                              "decision", Decision'Image);
+                        end if;
                         Sess.Close (Sess_Obj);
                      end;
                   end if;
@@ -376,6 +548,7 @@ package body Smtplib.Submission is
          end;
       end loop;
 
+      Result.Notes := Merge (Result.Notes, Rep_Pkg.Warnings (Rep));
       Result.Ok := Result.The_Outcome in Sub_Accepted | Sub_Partial;
    end Submit;
 

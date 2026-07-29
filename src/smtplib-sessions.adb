@@ -1,11 +1,14 @@
 --  Smtplib.Sessions -- body: the SMTP session engine.
 
+with Smtplib.Diagnostics;
 with Smtplib.Protocol.Commands;
+with Smtplib.Reporting;
 with Smtplib.Tls.Starttls;
 
 package body Smtplib.Sessions is
 
    package Cmd renames Smtplib.Protocol.Commands;
+   package Diag renames Smtplib.Diagnostics;
    package ST renames Smtplib.Tls.Starttls;
    package Tls renames Smtplib.Tls;
 
@@ -459,6 +462,32 @@ package body Smtplib.Sessions is
       Conn  : Conns.Connection_Reference := null;
       Addrs : Resolution.Resolved_Addresses;
 
+      --  Emit one bounded, locale-neutral, non-authoritative diagnostic event
+      --  through the operation context's reporter, when one is attached. The
+      --  reporter redacts the event for the configured privacy mode before it
+      --  reaches any sink (DIAG-002) and contains any sink exception
+      --  (DIAG-001), so this call can never alter the open sequence. Only
+      --  non-sensitive metadata (phase, reply codes, message keys, counts) is
+      --  ever placed in an event here: no address, subject, body, or secret.
+      procedure Emit_Diag
+        (Kind : Diag.Event_Kind;
+         Ph   : Errors.Operation_Phase;
+         Name : String := "";
+         Val  : String := "")
+      is
+      begin
+         if Context.Reporter /= null then
+            declare
+               E : Diag.Event := Diag.Make_Event (Kind, Ph);
+            begin
+               if Name'Length > 0 then
+                  E := Diag.With_Field (E, Name, Val, Diag.Public_Field);
+               end if;
+               Smtplib.Reporting.Emit (Context.Reporter.all, E);
+            end;
+         end if;
+      end Emit_Diag;
+
       --  Record a fail-closed open: name the phase, carry the error, leave the
       --  session closed and not reusable (SMTP-REUSE-001). The attempt history
       --  already recorded in Result is preserved.
@@ -468,6 +497,8 @@ package body Smtplib.Sessions is
          Close_It   : Boolean := True)
       is
       begin
+         Emit_Diag
+           (Diag.Failure_Observed, EPhase (P), "reason", Errors.Message_Key (E));
          if Close_It and then Conn /= null then
             Conn.Close;
          end if;
@@ -600,6 +631,9 @@ package body Smtplib.Sessions is
             return;
          end if;
       end;
+      Emit_Diag
+        (Diag.Connection_Attempted, Errors.Resolution_Phase,
+         "addresses", Img (Resolution.Count (Addrs)));
 
       -----------------------------------------------------------------------
       --  3. Bounded address racing
@@ -630,6 +664,7 @@ package body Smtplib.Sessions is
          end if;
       end;
       Sess.Conn := Conn;
+      Emit_Diag (Diag.Connection_Attempted, Errors.Connection_Phase);
 
       -----------------------------------------------------------------------
       --  4. Proxy negotiation (if configured)
@@ -663,6 +698,7 @@ package body Smtplib.Sessions is
                return;
             end if;
          end;
+         Emit_Diag (Diag.Connection_Attempted, Errors.Proxy_Phase);
       end if;
 
       -----------------------------------------------------------------------
@@ -691,6 +727,7 @@ package body Smtplib.Sessions is
             Sess.Meta := HMeta;
             Sess.Has_Tls := True;
          end;
+         Emit_Diag (Diag.Tls_Established, Errors.Tls_Phase, "mode", "implicit");
       end if;
 
       --  Transport is up: signal the machine into the greeting-awaiting state.
@@ -718,6 +755,9 @@ package body Smtplib.Sessions is
                      Fail (Phase_Greeting, Greeting_Err (Reply));
                      return;
                   end if;
+                  Emit_Diag
+                    (Diag.Greeting_Received, Errors.Greeting_Phase,
+                     "code", Img (PR.Code (Reply)));
                end;
             when Read_Malformed =>
                Fail (Phase_Greeting, Malformed_Err (Phase_Greeting));
@@ -878,6 +918,9 @@ package body Smtplib.Sessions is
             end if;
          end;
       end;
+      Emit_Diag
+        (Diag.Capabilities_Negotiated, Errors.Capability_Negotiation_Phase,
+         "helo_fallback", (if Sess.Helo_Used then "yes" else "no"));
 
       -----------------------------------------------------------------------
       --  8/9. STARTTLS + post-TLS EHLO (if the endpoint security is Starttls)
@@ -918,6 +961,8 @@ package body Smtplib.Sessions is
                   Sess.Cap_Set := ST.Post_Tls_Capabilities (STR);
                   Sess.Meta    := ST.Metadata (STR);
                   Sess.Has_Tls := True;
+                  Emit_Diag
+                    (Diag.Tls_Established, Errors.Tls_Phase, "mode", "starttls");
 
                when ST.Skipped_Disabled | ST.Skipped_Not_Advertised =>
                   --  Opportunistic / disabled skip: stay plaintext, reusable.
@@ -1005,6 +1050,9 @@ package body Smtplib.Sessions is
                   Fail (Phase_Authentication, Auth.Error (AR));
                   return;
             end case;
+            Emit_Diag
+              (Diag.Authentication_Attempted, Errors.Authentication_Phase,
+               "result", (if Sess.Authed then "authenticated" else "skipped"));
          end;
       end if;
 
@@ -1017,6 +1065,9 @@ package body Smtplib.Sessions is
       Result.Phase  := Phase_Ready;
       Result.Reuse  := Reusable;
       Result.Notes  := Sess.Notes;
+      Emit_Diag
+        (Diag.Session_Opened, Errors.Capability_Negotiation_Phase,
+         "tls", (if Sess.Has_Tls then "active" else "none"));
    end Open;
 
    ---------------------------------------------------------------------------

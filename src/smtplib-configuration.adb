@@ -49,7 +49,10 @@ package body Smtplib.Configuration is
       Capabilities      : Backends.Backend_Capabilities := Backends.No_Capabilities;
       Driver            : Net.Connectors.Race_Driver :=
         Net.Connectors.Sequential_Driver;
-      Provider_Shareable : Boolean := True) return Client_Runtime is
+      Provider_Shareable : Boolean := True;
+      Diagnostics       : access Smtplib.Extensions.Diagnostic_Sink'Class := null;
+      Progress          : access Smtplib.Extensions.Progress_Sink'Class := null)
+      return Client_Runtime is
      (Resolver          => Resolver,
       Connector         => Connector,
       Tls_Backend       => Tls_Backend,
@@ -57,7 +60,9 @@ package body Smtplib.Configuration is
       Random            => Random,
       Caps              => Capabilities,
       Driver            => Driver,
-      Provider_Shareable => Provider_Shareable);
+      Provider_Shareable => Provider_Shareable,
+      Diagnostics       => Diagnostics,
+      Progress          => Progress);
 
    ---------------------------------------------------------------------------
    --  Result accessors

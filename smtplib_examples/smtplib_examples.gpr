@@ -3,11 +3,33 @@ with "smtplib.gpr";
 
 project Smtplib_Examples is
 
-   for Source_Dirs use ("src/", "config/");
+   for Source_Dirs use ("src/", "src/unsafe/", "config/");
    for Object_Dir use "obj/" & Smtplib_Examples_Config.Build_Profile;
    for Create_Missing_Dirs use "True";
    for Exec_Dir use "bin";
-   for Main use ("hello_smtplib.adb");
+   for Main use
+     ("hello_smtplib.adb",
+      "ex_basic_text.adb",
+      "ex_starttls.adb",
+      "ex_implicit_tls.adb",
+      "ex_multipart_alternative.adb",
+      "ex_attachment.adb",
+      "ex_inline_resources.adb",
+      "ex_multiple_recipients.adb",
+      "ex_partial_recipients.adb",
+      "ex_smtputf8.adb",
+      "ex_dsn.adb",
+      "ex_raw_message.adb",
+      "ex_connection_reuse.adb",
+      "ex_session_pool.adb",
+      "ex_async.adb",
+      "ex_cancellation.adb",
+      "ex_socks5_proxy.adb",
+      "ex_http_connect_proxy.adb",
+      "ex_oauth.adb",
+      "ex_diagnostic_sink.adb",
+      "ex_sealed_message.adb",
+      "ex_plaintext_unsafe.adb");
 
    package Compiler is
       for Default_Switches ("Ada") use

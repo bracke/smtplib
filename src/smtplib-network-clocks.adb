@@ -12,7 +12,17 @@ package body Smtplib.Network.Clocks is
       Timeout : Deadline := No_Deadline;
       Limits  : Smtplib.Limits.Resource_Limits :=
         Smtplib.Limits.Normal_Submission_Defaults) return Operation_Context is
-     (Clock => Clock, Cancel => Cancel, Timeout => Timeout, Limits => Limits);
+     (Clock => Clock, Cancel => Cancel, Timeout => Timeout, Limits => Limits,
+      Reporter => null);
+
+   function With_Reporter
+     (Context  : Operation_Context;
+      Reporter : access Smtplib.Reporting.Reporter) return Operation_Context is
+   begin
+      return R : Operation_Context := Context do
+         R.Reporter := Reporter;
+      end return;
+   end With_Reporter;
 
    function Cancel_Requested (Context : Operation_Context) return Boolean is
    begin

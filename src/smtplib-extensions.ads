@@ -51,6 +51,52 @@ package Smtplib.Extensions is
      (Sink  : in out Diagnostic_Sink;
       Event : Smtplib.Diagnostics.Event) is abstract;
 
+   --  The lifecycle phase a progress update reports. Non-authoritative: a
+   --  progress phase carries no protocol meaning and never drives logic.
+   type Progress_Phase is
+     (Progress_Resolving,       --  resolving the destination host
+      Progress_Connecting,      --  opening the transport
+      Progress_Securing,        --  negotiating TLS
+      Progress_Negotiating,     --  greeting + EHLO capability negotiation
+      Progress_Authenticating,  --  authenticating
+      Progress_Sending_Envelope, --  MAIL FROM / RCPT TO
+      Progress_Serializing,     --  serializing the message content
+      Progress_Transmitting,    --  transferring content (DATA / BDAT)
+      Progress_Finalizing,      --  awaiting the final acceptance reply
+      Progress_Completed);      --  the attempt finished
+
+   --  An immutable, non-sensitive progress snapshot (section 41). Every field
+   --  is a count or a phase: a progress update never carries an address, a
+   --  subject, a body, a filename, a path, or a secret, so it is privacy-safe
+   --  under every mode by construction (invariant DIAG-002).
+   type Progress_Update is record
+      Phase                : Progress_Phase := Progress_Connecting;
+      --  How many message octets have been serialized so far.
+      Bytes_Serialized     : Smtplib.Octet_Count := 0;
+      --  How many message octets have been handed to the transport so far.
+      Bytes_Transmitted    : Smtplib.Octet_Count := 0;
+      --  The known total content size, when it is known (Has_Total).
+      Known_Total          : Smtplib.Octet_Count := 0;
+      Has_Total            : Boolean := False;
+      --  How many recipients have been processed so far.
+      Recipients_Processed : Natural := 0;
+      --  The one-based attempt number this update belongs to.
+      Attempt              : Smtplib.Attempt_Count := 1;
+   end record;
+
+   --  A destination for progress updates. Progress is separate from
+   --  diagnostics: it is non-authoritative (invariant DIAG-001), privacy-safe,
+   --  and its callback exceptions are contained (a failing progress sink is
+   --  disabled and a warning is emitted).
+   type Progress_Sink is limited interface;
+
+   --  Report one progress update.
+   --  @param Sink The progress destination.
+   --  @param Update The non-sensitive progress snapshot.
+   procedure Report
+     (Sink   : in out Progress_Sink;
+      Update : Progress_Update) is abstract;
+
    --  Extension points introduced by later phases, each a statically linked
    --  interface or signature package, listed here so the surface is discovered
    --  in one place:

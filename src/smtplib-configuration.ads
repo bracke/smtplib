@@ -184,6 +184,8 @@ package Smtplib.Configuration is
    --  @param Driver The address-racing driver.
    --  @param Provider_Shareable Whether the credential provider may be shared in
    --     a pool.
+   --  @param Diagnostics The diagnostic sink the submission emits to, or null.
+   --  @param Progress The progress sink the submission reports to, or null.
    --  @return The runtime bundle.
    function Make_Runtime
      (Resolver          : access Net.Resolution.Resolver'Class := null;
@@ -194,7 +196,10 @@ package Smtplib.Configuration is
       Capabilities      : Backends.Backend_Capabilities := Backends.No_Capabilities;
       Driver            : Net.Connectors.Race_Driver :=
         Net.Connectors.Sequential_Driver;
-      Provider_Shareable : Boolean := True) return Client_Runtime;
+      Provider_Shareable : Boolean := True;
+      Diagnostics       : access Smtplib.Extensions.Diagnostic_Sink'Class := null;
+      Progress          : access Smtplib.Extensions.Progress_Sink'Class := null)
+      return Client_Runtime;
 
    ---------------------------------------------------------------------------
    --  Unauthenticated-relay acknowledgement (section 42)
@@ -291,6 +296,18 @@ package Smtplib.Configuration is
    function Runtime_Random
      (Config : Client_Configuration)
       return access Smtplib.Extensions.Random_Source'Class;
+
+   --  The runtime's diagnostic sink (null when none was attached). The
+   --  submission layer builds a reporter over it that redacts each event
+   --  before emission (invariant DIAG-002).
+   function Runtime_Diagnostics
+     (Config : Client_Configuration)
+      return access Smtplib.Extensions.Diagnostic_Sink'Class;
+
+   --  The runtime's progress sink (null when none was attached).
+   function Runtime_Progress
+     (Config : Client_Configuration)
+      return access Smtplib.Extensions.Progress_Sink'Class;
 
    --  The declared backend capabilities.
    function Backend_Capabilities
@@ -571,6 +588,8 @@ private
       Driver            : Net.Connectors.Race_Driver :=
         Net.Connectors.Sequential_Driver;
       Provider_Shareable : Boolean := True;
+      Diagnostics       : access Smtplib.Extensions.Diagnostic_Sink'Class := null;
+      Progress          : access Smtplib.Extensions.Progress_Sink'Class := null;
    end record;
 
    type Config_State is record
@@ -679,6 +698,14 @@ private
      (Config : Client_Configuration)
       return access Smtplib.Extensions.Random_Source'Class is
      (Config.State.Runtime.Random);
+   function Runtime_Diagnostics
+     (Config : Client_Configuration)
+      return access Smtplib.Extensions.Diagnostic_Sink'Class is
+     (Config.State.Runtime.Diagnostics);
+   function Runtime_Progress
+     (Config : Client_Configuration)
+      return access Smtplib.Extensions.Progress_Sink'Class is
+     (Config.State.Runtime.Progress);
    function Backend_Capabilities
      (Config : Client_Configuration) return Backends.Backend_Capabilities is
      (Config.State.Runtime.Caps);

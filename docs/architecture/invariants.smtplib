@@ -702,3 +702,25 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: medium
+
+id: DIAG-001
+title: Diagnostics and progress have no protocol effect
+statement: Emitting a diagnostic event or a progress update never alters SMTP command sequencing or a submission outcome. A diagnostic or progress sink that raises is caught inside the Smtplib.Reporting firewall: the failing sink is disabled for the remainder of the operation, a Diagnostic_Callback_Disabled warning is recorded on the result, and processing continues identically to a run with no sink. The reporter is threaded down the call chain through the operation context, so the session engine, transaction driver, and retry driver all emit into the one contained channel.
+packages: Smtplib.Reporting, Smtplib.Extensions, Smtplib.Submission, Smtplib.Sessions
+enforcement: construction, runtime-check
+unit-tests: DIAG-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: DIAG-002
+title: Privacy filtering runs before any sink invocation
+statement: Every diagnostic event is passed through the Phase-1 redaction filter (Smtplib.Diagnostics.Redact) for the configured privacy mode BEFORE it is dispatched to a caller sink. Under the default Metadata_Minimal mode no secret, message body, full address, subject, filename, or path value reaches a sink; secrets are never emitted under any mode. Progress updates carry only counts and a phase and are privacy-safe by construction. Emission sites place only non-sensitive metadata (phases, reply codes, message keys, counts, outcome names) into events.
+packages: Smtplib.Reporting, Smtplib.Diagnostics, Smtplib.Extensions
+enforcement: construction, runtime-check
+unit-tests: DIAG-002, DIAG-REDACT-001, DIAG-REDACT-002, DIAG-REDACT-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high

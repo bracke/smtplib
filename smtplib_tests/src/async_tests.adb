@@ -347,7 +347,7 @@ package body Async_Tests is
                Build_Job (Plan, Msg);
                Asy.Submit_Async
                  (Exec, Conf, Simple_Envelope, Plan, Msg, Hs (I), Acc);
-               Assert (Acc,"submission accepted");
+               Assert (Acc, "submission accepted");
                Assert (Msg = null, "ownership of the sealed message transferred");
             end;
          end loop;
@@ -390,7 +390,7 @@ package body Async_Tests is
       begin
          Build_Job (Plan, Msg);
          Asy.Submit_Async (Exec, Conf, Simple_Envelope, Plan, Msg, Hd, Acc);
-         Assert (Acc,"the submission was accepted");
+         Assert (Acc, "the submission was accepted");
          Asy.Wait (Hd);
          Assert (Asy.Status (Hd) = Asy.Failed, "a 5xx submission fails");
          Assert (not Sub.Is_Success (Asy.Result (Hd)),
@@ -645,7 +645,7 @@ package body Async_Tests is
                Build_Job (Plan, Msg);
                Asy.Submit_Async
                  (Exec, Conf, Simple_Envelope, Plan, Msg, Hs (I), Acc);
-               Assert (Acc,"submission accepted");
+               Assert (Acc, "submission accepted");
             end;
          end loop;
 

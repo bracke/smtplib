@@ -16,6 +16,7 @@
 --  token by reference (they are shared, live objects) and the deadline and
 --  limits by value.
 with Smtplib.Limits;
+with Smtplib.Reporting;
 
 package Smtplib.Network.Clocks is
 
@@ -75,6 +76,11 @@ package Smtplib.Network.Clocks is
       Timeout  : Deadline                                  := No_Deadline;
       Limits   : Smtplib.Limits.Resource_Limits :=
         Smtplib.Limits.Normal_Submission_Defaults;
+      --  The diagnostic + progress emission channel, or null when no sink was
+      --  injected. Held by reference: the orchestration layers reach the one
+      --  reporter the submission owns, so its disabled flags and warnings
+      --  persist across every derived phase context (invariants DIAG-001/002).
+      Reporter : access Smtplib.Reporting.Reporter := null;
    end record;
 
    --  Build an operation context. Provided as a function so a caller can attach
@@ -92,6 +98,17 @@ package Smtplib.Network.Clocks is
       Timeout : Deadline := No_Deadline;
       Limits  : Smtplib.Limits.Resource_Limits :=
         Smtplib.Limits.Normal_Submission_Defaults) return Operation_Context;
+
+   --  Return a copy of Context with a diagnostic + progress reporter attached.
+   --  Provided as a function taking an access parameter so a submission may
+   --  attach a stack-local reporter (whose dynamic accessibility permits it).
+   --  The clock, cancellation token, deadline, and limits are preserved.
+   --  @param Context The base operation context.
+   --  @param Reporter The emission channel, or null.
+   --  @return The context with the reporter attached.
+   function With_Reporter
+     (Context  : Operation_Context;
+      Reporter : access Smtplib.Reporting.Reporter) return Operation_Context;
 
    --  Whether the context's cancellation token is present and tripped.
    --  @param Context The operation context.

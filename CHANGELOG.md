@@ -8,6 +8,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 19: diagnostics + progress wiring, the required examples, and the full
+  documentation set. `Smtplib.Reporting` -- the emission channel that finally
+  wires the Phase-1 diagnostic value types and redaction filter to caller sinks.
+  A `Reporter` (limited, single-owner) is built by the submission over the sinks
+  the configuration carries (`Make_Runtime` gains `Diagnostics` and `Progress`
+  parameters) and threaded down the call chain through the operation context
+  (`Clocks.With_Reporter`), so the session engine, transaction driver, and retry
+  driver all emit into one contained channel. Each diagnostic event is redacted
+  for the configured privacy mode BEFORE any sink sees it (invariant DIAG-002:
+  under the default Metadata_Minimal no secret, body, full address, subject,
+  filename, or path reaches a sink); a sink that raises is caught, disabled for
+  the operation, and recorded as a `Diagnostic_Callback_Disabled` warning,
+  never altering command sequencing or the submission outcome (invariant
+  DIAG-001). Progress is separate (`Extensions.Progress_Sink` /
+  `Progress_Update`: phase, bytes serialized/transmitted, known total,
+  recipients processed, attempt), also privacy-safe and exception-contained.
+  Emission is placed at the orchestration points -- session-open lifecycle
+  (resolution/connect/proxy/TLS/greeting/EHLO/auth/ready + failures) in
+  `Smtplib.Sessions`, and transaction/retry/progress in `Smtplib.Submission` --
+  carrying only non-sensitive metadata (phases, reply codes, message keys,
+  counts, outcome names). 20 required end-to-end examples plus a clearly
+  separated unsafe demo in `smtplib_examples/`, and the full documentation set
+  under `docs/`. Invariants DIAG-001 and DIAG-002 registered and enforced; 5 new
+  AUnit tests (`DIAG-*`, `PROG-*`) drive the lifecycle emission, the
+  privacy-before-sink guarantee, and diagnostic + progress sink-exception
+  containment over the scripted server.
 - Phase 18: connection pooling and asynchronous submission -- the only phase
   using native Ada tasking, mirroring the sibling `jobs_runtime` pool patterns
   (a protected control object, bounded owned worker tasks, cooperative
