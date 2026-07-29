@@ -27,7 +27,7 @@ package body Smtplib.Envelopes is
 
    function Id_Number (Id : Recipient_Id) return Positive is (Id.Number);
 
-   function "=" (Left, Right : Recipient_Id) return Boolean is
+   overriding function "=" (Left, Right : Recipient_Id) return Boolean is
      (Left.Number = Right.Number);
 
    ---------------------------------------------------------------------------

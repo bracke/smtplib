@@ -24,3 +24,6 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | ENV-002 | Forward paths are never null | 2 | enforced |
 | ENV-003 | Recipient identifiers are stable | 2 | enforced |
 | ENV-004 | Recipient order and duplicates are preserved | 2 | enforced |
+| SER-003 | Content-transfer codecs are byte-exact and deterministic | 3 | planned |
+| MIME-004 | Encoded words never split a multibyte character | 3 | enforced |
+| MIME-005 | Header folding never emits an illegal fold | 3 | enforced |

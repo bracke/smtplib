@@ -153,3 +153,36 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: low
+
+id: SER-003
+title: Content-transfer codecs are byte-exact and deterministic
+statement: The content-transfer codecs (base64, quoted-printable, encoded words, and header folding) are byte-exact and deterministic. Encode and decode round-trip without loss, identical input yields identical output regardless of how a stream is split at chunk boundaries, and line framing uses canonical CRLF. This seeds the wider SER-003 framing invariant that the streaming serializer enforces in the serialization layer.
+packages: Smtplib.Internal.Codecs.Base64, Smtplib.Internal.Codecs.Quoted_Printable, Smtplib.Internal.Codecs.Encoded_Words, Smtplib.Internal.Codecs.Folding
+enforcement: construction, contract
+unit-tests: MIME-B64-002, MIME-B64-003, MIME-B64-005, MIME-QP-004, MIME-QP-005
+integration-tests: none
+proof: none
+release-gate-status: planned
+security-relevance: medium
+
+id: MIME-004
+title: Encoded words never split a multibyte character
+statement: RFC 2047 encoded-word generation splits only on UTF-8 character boundaries. A multibyte character is never divided across two encoded words, and no encoded word exceeds 75 octets including its delimiters. The Q-versus-B mechanism is chosen by a deterministic shorter-wins rule.
+packages: Smtplib.Internal.Codecs.Encoded_Words
+enforcement: construction
+unit-tests: MIME-EW-002, MIME-EW-004, MIME-EW-005
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: MIME-005
+title: Header folding never emits an illegal fold
+statement: Header folding never splits an atomic token and never emits a physical line longer than the hard limit (998 octets excluding CRLF). When a field cannot be folded legally it fails with a typed error rather than producing illegal output, and folding is deterministic.
+packages: Smtplib.Internal.Codecs.Folding
+enforcement: construction, contract
+unit-tests: MIME-FOLD-002, MIME-FOLD-003, MIME-FOLD-004, MIME-FOLD-005
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium

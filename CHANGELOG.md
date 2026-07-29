@@ -8,6 +8,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 3: byte-exact content-transfer codecs under the internal hierarchy
+  `Smtplib.Internal.Codecs`. `Base64` (RFC 4648) with one-shot and streaming
+  carry-state encode/decode, exact output-size calculation, and validated
+  decoding with an optional MIME-lenient whitespace mode. `Quoted_Printable`
+  (RFC 2045) with soft-line-break line accounting (no line exceeds 76),
+  trailing-whitespace encoding, text/binary modes, and streaming carry state.
+  `Encoded_Words` (RFC 2047) with deterministic Q/B selection and legal
+  splitting that never divides a multibyte UTF-8 character. `Folding` (RFC 5322)
+  grammar-aware deterministic header folding that fails rather than emit an
+  illegal fold. Invariants SER-003 (seed), MIME-004, and MIME-005 registered;
+  test IDs `MIME-B64-*`, `MIME-QP-*`, `MIME-EW-*`, `MIME-FOLD-*`.
 - Phase 1: foundational layer. Root `Smtplib` distinct scalar domains (octets,
   counts, sizes, port, delivery confidence, session reusability, source
   repeatability, size estimates). `Smtplib.Text` bounded strings;

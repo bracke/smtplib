@@ -44,7 +44,7 @@ package Smtplib.Envelopes is
    --  @param Left The first identifier.
    --  @param Right The second identifier.
    --  @return True when they are equal.
-   function "=" (Left, Right : Recipient_Id) return Boolean;
+   overriding function "=" (Left, Right : Recipient_Id) return Boolean;
 
    ---------------------------------------------------------------------------
    --  Notification set (DSN NOTIFY)

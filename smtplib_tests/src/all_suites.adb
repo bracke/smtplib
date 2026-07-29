@@ -6,6 +6,10 @@ with Diagnostics_Tests;
 with Xtext_Tests;
 with Address_Tests;
 with Envelope_Tests;
+with Base64_Tests;
+with QP_Tests;
+with Encoded_Word_Tests;
+with Folding_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -20,6 +24,10 @@ package body All_Suites is
       Xtext_Tests.Add_Tests (Result);
       Address_Tests.Add_Tests (Result);
       Envelope_Tests.Add_Tests (Result);
+      Base64_Tests.Add_Tests (Result);
+      QP_Tests.Add_Tests (Result);
+      Encoded_Word_Tests.Add_Tests (Result);
+      Folding_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;
