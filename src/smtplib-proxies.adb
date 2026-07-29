@@ -195,7 +195,10 @@ package body Smtplib.Proxies is
       User        => Cred_Text.Of_String (Username),
       Pass        => Cred_Text.Of_String (Password),
       Transport   => Transport_Security,
-      Allow_Basic => Allow_Basic_Over_Cleartext);
+      Unsafe_Set  =>
+        (if Allow_Basic_Over_Cleartext
+         then Smtplib.Unsafe.Only (Smtplib.Unsafe.Proxy_Basic_Over_Cleartext)
+         else Smtplib.Unsafe.No_Unsafe_Choices));
 
    function Domain_Destination
      (Name : String; Port : Port_Number) return Proxy_Target is
@@ -349,7 +352,7 @@ package body Smtplib.Proxies is
    begin
       --  PROXY-002: HTTP Basic over an unencrypted proxy needs the opt-in.
       if Auth_Line and then Cleartext
-        and then not Settings.Allow_Basic
+        and then not Allows_Basic_Over_Cleartext (Settings)
       then
          Result := Failed
            (Tunnel_Policy_Refused,

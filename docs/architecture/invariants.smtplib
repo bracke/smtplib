@@ -592,3 +592,58 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: medium
+
+id: SUBMIT-001
+title: Automatic retry requires a definite transient non-acceptance
+statement: The retry driver automatically retries an attempt ONLY when the outcome was a definite transient non-acceptance (a 4xx, or a connection/preparation failure before the content terminator was fully written), AND the message source is repeatable or sealed, AND the message identity is stable, AND no recipient was already accepted this attempt, AND the attempt limit permits, AND cancellation was not requested. It NEVER automatically retries after an unknown acceptance, a partial success, a permanent rejection, or an invalid local preparation. The single, explicit, traceable override is a duplicate-risk acknowledgement, and only for the unknown-acceptance case; it is opt-in and never the default. The decision is a pure function (Classify_Retry) reviewable in isolation.
+packages: Smtplib.Submission, Smtplib.Configuration
+enforcement: construction, contract
+unit-tests: RETRY-001, RETRY-002, RETRY-003, RETRY-005, RETRY-006, RETRY-007, RETRY-009, RETRY-010, RETRY-012
+integration-tests: SUBMIT-002, SUBMIT-003, SUBMIT-004, SUBMIT-006, SUBMIT-007
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: SUBMIT-003
+title: A partial success is never retried wholesale
+statement: When at least one recipient was accepted in an attempt, re-sending the whole message would duplicate delivery to those already-accepted recipients, so the retry driver never automatically retries a partially accepted transaction wholesale. A partial success (some recipients accepted, others rejected, content delivered) is classified as delivered and never retried; a transient failure with any recipient already accepted is refused as a partial. The only exception is the explicit, traceable duplicate-risk acknowledgement for the unknown-acceptance case, which the caller opts into with full knowledge of the duplicate risk.
+packages: Smtplib.Submission
+enforcement: construction, contract
+unit-tests: RETRY-004
+integration-tests: SUBMIT-005
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: SUBMIT-004
+title: The submission attempt history is complete
+statement: Every submission result carries a bounded, complete attempt history: one entry per attempt made, each recording the phase reached (preparation, connection, transaction, or final), the attempt outcome, the delivery confidence, the accumulated warning count, and the retry decision the driver made after it. The history is never collapsed to a Boolean and never discards an attempt within its bound. Together with the per-recipient results, delivery confidence, envelope used, final boundary, session reusability, and surfaced unsafe choices, no substantial submission result is a bare Boolean.
+packages: Smtplib.Submission
+enforcement: construction, contract
+unit-tests: none
+integration-tests: SUBMIT-001, SUBMIT-002, SUBMIT-008
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: CFG-001
+title: Configuration finalization enforces secure defaults and rejects contradictions
+statement: The configuration builder starts from the section-4 secure defaults (TLS peer and hostname verification on, minimum TLS 1.2, system trust, STARTTLS required for port-587 submission, no plaintext fallback, no plaintext password authentication, EHLO required, HELO fallback disabled, partial-recipient submission on, metadata-minimal diagnostics, bounded session reuse, pooling and spooling disabled). Finalization performs no network activity and rejects the section-42 policy contradictions -- each as a distinct structured fault -- including STARTTLS-required with implicit TLS, missing TLS settings for implicit TLS, authentication over a non-TLS transport without an explicit permission, verification disabled without the traceable unsafe choice, Require_Bdat with chunking disabled, BINARYMIME with BDAT prohibited, SMTPUTF8 required under HELO-only operation, DSN required with an omit policy, a retry limit above the resource limit, retry-of-nonrepeatable or exact-size without a permitted spool, a pool without reuse, a non-shareable provider in a shared pool, an unsupported required revocation, and a backend that cannot enforce the requested TLS security.
+packages: Smtplib.Configuration
+enforcement: construction, contract
+unit-tests: CFG-001, CFG-002, CFG-003, CFG-004, CFG-005, CFG-006, CFG-008, CFG-009, CFG-010, CFG-011, CFG-012, CFG-013, CFG-014, CFG-015, CFG-016, CFG-017, CFG-019
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: CFG-002
+title: Unsafe choices remain traceable through configuration and submission results
+statement: The library exposes no broad "unsafe mode"; each deliberately unsafe capability is a specific, named, opt-in choice (TLS without verification, plaintext-authentication permission, trusted raw message, duplicate-risk retry acknowledgement, opaque prevalidated header field, proxy Basic-over-cleartext). Every such choice is harvested into the immutable Client_Configuration, surfaced as a warning, and carried through to the Submission_Result, so a successful operation never erases the evidence that unsafe policy was in effect. The Phase-13 proxy Basic-over-cleartext opt-in is consolidated as the Proxy_Basic_Over_Cleartext unsafe choice, replacing the local boolean.
+packages: Smtplib.Unsafe, Smtplib.Configuration, Smtplib.Submission, Smtplib.Proxies
+enforcement: construction, contract
+unit-tests: UNSAFE-001, UNSAFE-002, CFG-007, CFG-018
+integration-tests: SUBMIT-004
+proof: none
+release-gate-status: enforced
+security-relevance: high

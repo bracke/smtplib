@@ -26,6 +26,7 @@ with Smtplib.Network;
 with Smtplib.Network.Connections;
 with Smtplib.Results;
 with Smtplib.Text;
+with Smtplib.Unsafe;
 
 package Smtplib.Proxies is
 
@@ -133,6 +134,13 @@ package Smtplib.Proxies is
 
    --  Whether HTTP Basic over an unencrypted proxy connection is permitted.
    function Allows_Basic_Over_Cleartext (S : Proxy_Settings) return Boolean;
+
+   --  The unsafe choices these settings record. When Basic-over-cleartext is
+   --  permitted the set carries Proxy_Basic_Over_Cleartext, so the opt-in stays
+   --  traceable through the configuration and result layers (section 45,
+   --  consolidated from the Phase-13 local flag). Empty for a safe configuration.
+   function Unsafe_Choices
+     (S : Proxy_Settings) return Smtplib.Unsafe.Unsafe_Choice_Set;
 
    ---------------------------------------------------------------------------
    --  Proxy_Target -- the destination to tunnel to
@@ -263,7 +271,10 @@ private
       User          : Cred_Text.Bounded_String := Cred_Text.Empty;
       Pass          : Cred_Text.Bounded_String := Cred_Text.Empty;
       Transport     : Network.Connection_Security := Network.Plaintext;
-      Allow_Basic   : Boolean := False;
+      --  The Phase-13 Basic-over-cleartext opt-in, consolidated as a traceable
+      --  unsafe choice (Proxy_Basic_Over_Cleartext) in place of the local flag.
+      Unsafe_Set    : Smtplib.Unsafe.Unsafe_Choice_Set :=
+        Smtplib.Unsafe.No_Unsafe_Choices;
    end record;
 
    type Addr_Octets is array (1 .. 16) of Octet;
@@ -301,7 +312,11 @@ private
    function Transport_Security
      (S : Proxy_Settings) return Network.Connection_Security is (S.Transport);
    function Allows_Basic_Over_Cleartext (S : Proxy_Settings) return Boolean is
-     (S.Allow_Basic);
+     (Smtplib.Unsafe.Contains
+        (S.Unsafe_Set, Smtplib.Unsafe.Proxy_Basic_Over_Cleartext));
+   function Unsafe_Choices
+     (S : Proxy_Settings) return Smtplib.Unsafe.Unsafe_Choice_Set is
+     (S.Unsafe_Set);
 
    function Target_Kind_Of (T : Proxy_Target) return Target_Kind is (T.Kind);
    function Target_Port (T : Proxy_Target) return Port_Number is

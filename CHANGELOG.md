@@ -8,6 +8,64 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 17: configuration, submission, retry policy, unsafe API, and the default
+  random backend. `Smtplib.Configuration` -- the one canonical immutable
+  `Client_Configuration` composed through a validated builder (endpoint, TLS +
+  STARTTLS policy, proxy, authentication, protocol policy, phase timeouts,
+  resource limits, transaction policy, retry policy, diagnostics privacy,
+  session reuse, optional pool, optional spool, and the runtime/backends bundle).
+  Finalization performs NO network activity: it validates local syntax, checks
+  that configured trust / client-certificate / spool paths exist, checks backend
+  honesty (the declared capabilities must satisfy the requested TLS security),
+  and rejects the section-42 policy contradictions -- each a distinct structured
+  fault (STARTTLS-required with implicit TLS, missing TLS settings for implicit
+  TLS, authentication over a non-TLS transport without an explicit permission,
+  verification-off without the unsafe choice, Require_Bdat with chunking
+  disabled, BINARYMIME with BDAT prohibited, SMTPUTF8 required under HELO-only,
+  DSN required with an omit policy, a retry limit above the resource limit,
+  retry-of-nonrepeatable or exact-size without a permitted spool, a pool without
+  reuse, a non-shareable provider in a shared pool, an unsupported required
+  revocation). Secure convenience constructors apply the section-4 defaults:
+  `Starttls_Submission` (port 587, STARTTLS required, verify on, min TLS 1.2,
+  system trust), `Implicit_Tls_Submission` (port 465), and
+  `Unauthenticated_Relay` (which requires an explicit relay acknowledgement).
+  Any unsafe choice recorded anywhere (TLS-without-verification, plaintext-auth
+  permission, proxy Basic-over-cleartext, trusted-raw-message, duplicate-risk
+  retry) is harvested into the configuration and surfaced as a warning (CFG-001,
+  CFG-002). A bounded `Retry_Policy` with a caller-driven backoff schedule (not a
+  durable scheduler).
+- `Smtplib.Submission` -- the top-level send API. Five entry shapes (explicit
+  session, one-shot raw source, typed message deriving the envelope, typed
+  message with an explicit envelope, and a raw source with an explicit envelope),
+  each returning a `Submission_Result` -- never a bare Boolean -- carrying the
+  overall outcome, delivery confidence, envelope used, per-recipient results,
+  boundary reached, the complete attempt history (SUBMIT-004), warnings, the
+  structured error, session reusability, and the surfaced unsafe choices. The
+  SAFETY-CRITICAL retry driver (`Classify_Retry`, a pure reviewable function)
+  automatically retries ONLY a definite transient non-acceptance, only with a
+  repeatable/sealed source, a stable message identity, no already-accepted
+  recipient, within the attempt limit, and not cancelled; it NEVER retries after
+  an unknown acceptance, a partial success, a permanent rejection, or an invalid
+  local preparation (SUBMIT-001, SUBMIT-003). The one explicit, traceable
+  override is a duplicate-risk acknowledgement, and only for the unknown case.
+- `Smtplib.Unsafe` grows the specific opt-in acknowledgement tokens
+  (`Duplicate_Risk_Retry`, `Plaintext_Auth_Permission`,
+  `Trusted_Raw_Message_Assertion`), each defaulting to not-acknowledged and each
+  carrying the unsafe choices it enables. The Phase-13 proxy Basic-over-cleartext
+  opt-in is consolidated as the new `Proxy_Basic_Over_Cleartext` unsafe choice,
+  replacing the local boolean and threading it through `Smtplib.Proxies`.
+- `Smtplib.Backends` and `Smtplib.Backends.Default_Random` -- the runtime backend
+  namespace with a queryable capability declaration, and the first concrete
+  backend: an OS-CSPRNG random source over cryptolib's `OS_Random` that reports
+  secure random available and fails closed (never fabricates weak bytes).
+- Tests: a new AUnit suite (`CFG-*`, `SUBMIT-*`, `RETRY-*`, `UNSAFE-*`, `DR-*`)
+  covering the retry-eligibility decision in isolation, each convenience
+  constructor's secure defaults, each configuration contradiction, end-to-end
+  submission via the scripted server (success, transient-then-retry, unknown not
+  retried, unknown retried with the ack, partial not retried, permanent not
+  retried, single-use not retried, attempt-limit, typed-message), the unsafe
+  tokens and proxy consolidation, and the default random backend.
+
 - Phase 16: SMTP transaction engine. `Smtplib.Transactions` -- the
   message-transfer half of SMTP over an open, ready session, split into a pure
   preparation pass and a session-driving execution. `Prepare` deterministically

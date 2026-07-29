@@ -9,8 +9,8 @@ tests, proof, security relevance).
 **Status values:** `planned` (not yet enforced), `enforced` (code + a green unit
 test), `proven` (also covered by proof or a durable/adapter conformance test).
 
-**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `SRC-*`, `MIME-*`, `MSG-*`, `SUBMIT-*`,
-`SMTP-*`, `NET-*`, `AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
+**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `SRC-*`, `MIME-*`, `MSG-*`, `CFG-*`,
+`SUBMIT-*`, `SMTP-*`, `NET-*`, `AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
 
 | ID | Title | Phase | Status |
 |----|-------|-------|--------|
@@ -64,3 +64,8 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | TXN-002 | No accepted recipient means no content | 16 | enforced |
 | TXN-003 | Per-recipient and overall outcomes are never erased or collapsed | 16 | enforced |
 | TXN-004 | An unknown acceptance stays unknown | 16 | enforced |
+| SUBMIT-001 | Automatic retry requires a definite transient non-acceptance | 17 | enforced |
+| SUBMIT-003 | A partial success is never retried wholesale | 17 | enforced |
+| SUBMIT-004 | The submission attempt history is complete | 17 | enforced |
+| CFG-001 | Configuration finalization enforces secure defaults and rejects contradictions | 17 | enforced |
+| CFG-002 | Unsafe choices remain traceable through configuration and submission results | 17 | enforced |
