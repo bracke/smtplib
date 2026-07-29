@@ -51,12 +51,21 @@ package body Smtplib.Protocol_Replies is
       Cls   : out Natural;
       Subj  : out Natural;
       Det   : out Natural)
-     with SPARK_Mode => On
+     with SPARK_Mode => On,
+          --  The scanned text is a bounded reply-line slice, never occupying the
+          --  very top of the index range; this lets the position advance I + 1.
+          Pre => Text'Last < Integer'Last
    is
       I : Integer := Text'First;
 
       procedure Read_Number
         (Max_Digits : Positive; Ok : out Boolean; Value : out Natural)
+        --  At most three digits are read, so the accumulator stays <= 999 and
+        --  the * 10 accumulation cannot overflow. The scan position I advances
+        --  only within the text, so it stays in Text'First .. Text'Last + 1.
+        with Pre  => Max_Digits <= 3 and then Text'Last < Integer'Last
+                     and then I >= Text'First and then I <= Text'Last + 1,
+             Post => I >= Text'First and then I <= Text'Last + 1
       is
          N     : Natural := 0;
          Count : Natural := 0;
@@ -67,6 +76,9 @@ package body Smtplib.Protocol_Replies is
             N := N * 10 + Digit_Value (Text (I));
             I := I + 1;
             Count := Count + 1;
+            pragma Loop_Invariant (I >= Text'First and then I <= Text'Last + 1);
+            pragma Loop_Invariant (Count <= Max_Digits);
+            pragma Loop_Invariant (N < 10 ** Count);
          end loop;
          Ok := Count > 0;
          Value := N;

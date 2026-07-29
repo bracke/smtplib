@@ -17,6 +17,9 @@ with Project_Tools.Processes;
 --
 --    (default)   required-surface + dependency-boundary audit
 --    --release   + build the library, build/run the tests and the examples
+--    --prove     run the GNATprove proof gate (spark_smtplib.gpr, level 2);
+--                opt-in and independent of --release so the day-to-day gate
+--                never depends on the SPARK toolchain being installed.
 procedure Check_Smtplib is
 
    use Ada.Text_IO;
@@ -95,6 +98,10 @@ procedure Check_Smtplib is
       Need_Directory ("invariant-registry");
       Need_File ("alire.toml");
       Need_File ("smtplib.gpr");
+
+      --  The GNATprove proof gate is a tracked release artifact.
+      Need_File ("spark_smtplib.gpr");
+      Need_File ("gnat.adc");
 
       --  Core keystone units.
       Need_File ("src/smtplib.ads");
@@ -391,6 +398,24 @@ procedure Check_Smtplib is
       Build_And_Run ("example hello_smtplib", "smtplib_examples", "hello_smtplib");
    end Check_Build_And_Test;
 
+   --  GNATprove proof gate: prove the pure computational units (codecs, reply
+   --  classification, DATA dot-transparency core, state-machine transition
+   --  validator) free of run-time errors at level 2 via spark_smtplib.gpr. This
+   --  is opt-in (--prove); it is deliberately NOT part of --release so ordinary
+   --  runs never require the SPARK toolchain.
+   procedure Check_Prove is
+      Alr : constant String := Proc.Locate_Command ("alr");
+   begin
+      Ignored :=
+        Run ("gnatprove", The_Root, Alr,
+             [new String'("--non-interactive"),
+              new String'("exec"), new String'("--"),
+              new String'("gnatprove"),
+              new String'("-P"), new String'("spark_smtplib.gpr"),
+              new String'("--level=2"), new String'("--report=all"),
+              new String'("-j0")]);
+   end Check_Prove;
+
 begin
    Check_Surface;
    Check_Dependency_Boundary;
@@ -398,6 +423,10 @@ begin
 
    if Proc.Has_Argument ("--release") then
       Check_Build_And_Test;
+   end if;
+
+   if Proc.Has_Argument ("--prove") then
+      Check_Prove;
    end if;
 
    if Errors = 0 then

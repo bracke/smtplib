@@ -1,0 +1,71 @@
+--  GNATprove proof project for the pure computational units of smtplib
+--  (spec section 53 static-analysis gate). It compiles ONLY the tractable,
+--  self-contained codec / classification / transition units that carry
+--  SPARK_Mode => On code, together with the SPARK-friendly foundational
+--  dependency specs they name (Smtplib root, Text, Errors, Results, Limits,
+--  Protocol) and a single SPARK stub (spark_stubs/) for the one non-SPARK
+--  dependency spec a proven unit references (Smtplib.Protocol.Commands, whose
+--  real spec drags in the address/network closure; the state machine needs only
+--  its Verb enumeration). The stub is compiled ONLY here; every normal build
+--  uses the real packages in src/ and is unaffected by this project.
+--
+--  Reproduce:
+--    cd /home/bent/Projekte/Ada/smtplib
+--    alr exec -- gnatprove -P spark_smtplib.gpr --level=2 --report=all
+project Spark_Smtplib is
+
+   for Source_Dirs use ("spark_stubs", "src");
+   for Source_Files use
+     (--  Foundational dependency specs (SPARK-friendly; not proof targets, but
+      --  named by the proven units and so must be visible to the analyser).
+      "smtplib.ads",
+      "smtplib-internal.ads",
+      "smtplib-text.ads",
+      "smtplib-errors.ads",
+      "smtplib-results.ads",
+      "smtplib-results.adb",     --  generic Operation_Result body (Limits instantiates it)
+      "smtplib-limits.ads",
+      "smtplib-protocol.ads",
+
+      --  Proof targets: content-transfer codecs (base64 / quoted-printable).
+      "smtplib-internal-codecs.ads",
+      "smtplib-internal-codecs-base64.ads",
+      "smtplib-internal-codecs-base64.adb",
+      "smtplib-internal-codecs-quoted_printable.ads",
+      "smtplib-internal-codecs-quoted_printable.adb",
+
+      --  Proof targets: capability keyword matching (surgical SPARK helpers).
+      "smtplib-capabilities.ads",
+      "smtplib-capabilities.adb",
+
+      --  Proof targets: reply classification, enhanced-status / digit scanners.
+      "smtplib-protocol_replies.ads",
+      "smtplib-protocol_replies.adb",
+
+      --  Proof target: the DATA per-octet dot-transparency core.
+      "smtplib-protocol-data.ads",
+      "smtplib-protocol-data.adb",
+
+      --  Proof target: the SMTP state-machine central transition validator.
+      "smtplib-protocol-state_machine.ads",
+      "smtplib-protocol-state_machine.adb",
+
+      --  SPARK proof stub (shadows the real spec; spark_stubs is first on the
+      --  source path). See the stub's header for what it models and why.
+      "smtplib-protocol-commands.ads");
+
+   for Object_Dir use "obj/spark";
+   for Create_Missing_Dirs use "True";
+   for Main use ();
+
+   package Builder is
+      for Global_Configuration_Pragmas use "gnat.adc";
+   end Builder;
+
+   package Compiler is
+      --  Ada 2022 + GNAT extensions: the proven bodies use `[...]` array
+      --  aggregates and other 2022 syntax.
+      for Default_Switches ("Ada") use ("-gnat2022", "-gnatX");
+   end Compiler;
+
+end Spark_Smtplib;

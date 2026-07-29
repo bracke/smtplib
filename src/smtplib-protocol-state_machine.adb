@@ -112,7 +112,8 @@ package body Smtplib.Protocol.State_Machine is
 
    function Evaluate_Command
      (M : Machine; Event : Client_Event) return Decision
-     with SPARK_Mode => On
+     with SPARK_Mode => On,
+          Pre => Event.Category = Command_Event
    is
       N : Machine := M;
       V : constant Cmd.Verb := Event.Verb;

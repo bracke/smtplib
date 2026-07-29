@@ -8,6 +8,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 21c: the GNATprove proof gate. A proof-only project `spark_smtplib.gpr`
+  (with `gnat.adc` and one SPARK stub under `spark_stubs/` for
+  `Smtplib.Protocol.Commands`, whose real spec drags in the address/network
+  closure — the state machine needs only its `Verb` enumeration) drives
+  GNATprove over the `SPARK_Mode => On` computational units and discharges
+  **515 checks proved, 0 unproved, 0 justified** at `--level=2` (Absence of
+  Run-Time Errors plus the analysed subprograms' own `Pre`/`Post` contracts).
+  Covered: the base64 and quoted-printable codecs, the reply
+  classification / enhanced-status / digit scanners (`Protocol_Replies`), the
+  EHLO capability keyword matcher (`Capabilities`), the DATA per-octet
+  dot-transparency core (`Protocol.Data.Transform_Byte`), and the SMTP
+  state-machine central transition validator (`Protocol.State_Machine.Evaluate`).
+  The proof added tight bounded-buffer length preconditions to the codec size
+  arithmetic (the exact/upper-bound size functions genuinely overflow only for
+  multi-gigabyte single-call inputs; the streaming API is the path for large
+  content), loop invariants/variants, and OUT-initialization contracts — no
+  logic defect was found and byte output is unchanged. The quoted-printable
+  one-shot `Encode` proves AoRTE but its `Longest_Line <= Max_Line` functional
+  postcondition (full line-length accounting) is out of reach at this level and
+  was removed rather than left silently unproved; that property stays covered by
+  `MIME-QP-004/005` and the fuzz line-limit property. The gate is opt-in via
+  `check_smtplib --prove` and is deliberately not part of `--release`, so the
+  ordinary build never requires the SPARK toolchain. Registered as invariant
+  `REL-001` (proof: proven).
 - Phase 21b: the adversarial test suites — a hostile-server suite (`HOSTILE-*`),
   a fault-injection harness (`FAULT-*`), and a deterministic, seeded mutation
   fuzzer (`FUZZ-*`), all in the test crate. The hostile suite drives the full

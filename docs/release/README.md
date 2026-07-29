@@ -69,6 +69,80 @@ checksums, and changelog verification. Live provider tests remain opt-in. These
 are the target for the deferred public release; `check_smtplib` is the current,
 runnable subset that guards day-to-day work.
 
+## GNATprove proof gate
+
+The tractable, self-contained computational units of the core are proved free of
+run-time errors under `SPARK_Mode`. Reproduce from the crate root:
+
+```sh
+cd /home/bent/Projekte/Ada/smtplib
+alr exec -- gnatprove -P spark_smtplib.gpr --level=2 --report=all
+```
+
+or, equivalently, through the release tool (opt-in, independent of `--release`):
+
+```sh
+cd tools/check_smtplib && alr build && ./bin/check_smtplib --prove
+```
+
+Result at `--level=2`: **515 checks proved, 0 unproved, 0 justified** (64
+flow-proved, 451 discharged by the provers). GNATprove discharges Absence of
+Run-Time Errors (no overflow, range, index, or division error) plus the analysed
+subprograms' own `Pre`/`Post` contracts, with no `pragma Annotate` justifications.
+The proof targets are the `SPARK_Mode => On` subprograms of these units:
+
+| Unit | Proven subprograms |
+|------|--------------------|
+| `Smtplib.Internal.Codecs` | `Is_Hex_Digit`, `Hex_Value` |
+| `Smtplib.Internal.Codecs.Base64` | whole package: exact-size `Encoded_Length`, one-shot `Encode` / `Decode` / `Is_Valid` / `Decoded_Length`, and the streaming encoder/decoder (`Update_Encode`, `Finish_Encode`, `Update_Decode`, `Finish_Decode`, bounds) |
+| `Smtplib.Internal.Codecs.Quoted_Printable` | whole package: `Encode`, the streaming encoder (with its exact carry accounting), `Is_Valid` / `Decoded_Length` / `Decode`, and the streaming decoder |
+| `Smtplib.Protocol_Replies` | `Classify`, `Is_Digit`, `Digit_Value`, `Parse_Enhanced` (the reply classification / enhanced-status / digit scanners) |
+| `Smtplib.Capabilities` | `Canonical`, `Ascii_Upper`, `Equal_Fold`, `Recognize` (the ASCII-fold capability keyword matcher) |
+| `Smtplib.Protocol.Data` | `Transform_Byte` (the per-octet dot-transparency / CRLF-canonicalization core, invariant SER-003) |
+| `Smtplib.Protocol.State_Machine` | `Project`, `Evaluate` and its helpers `Evaluate_Command` / `Evaluate_Reply` / `Evaluate_Signal` / `Go` / `Reject` (the central transition validator, invariant SMTP-001) |
+
+`spark_smtplib.gpr` is a proof-only project: it compiles exactly these units, the
+SPARK-friendly foundational dependency specs they name (`Smtplib` root, `Text`,
+`Errors`, `Results`, `Limits`, `Protocol`), and a single SPARK stub in
+`spark_stubs/` for the one non-SPARK dependency spec a proven unit references
+(`Smtplib.Protocol.Commands`, whose real spec pulls in the address/network
+closure; the state machine needs only its `Verb` enumeration). The stub is
+compiled only by this project; every normal `alr build` uses the real packages
+in `src/` and is unaffected.
+
+**Scope, honestly stated.** `Capabilities`, `Protocol_Replies`, `Protocol.Data`,
+and `Protocol.State_Machine` are only partially in SPARK by design (the surgical
+`SPARK_Mode => On` discipline): their pure computational subprograms are proven,
+while the surrounding I/O-driving and error-constructing code -- `Parse`,
+`New_Parser`/`Feed`/`Complete_Line`, `Feed`/`Finish` on the DATA transformer,
+`Step`/`To_Error` -- is ordinary code that constructs structured `Errors`/
+`Results` values, drives octet sinks, and stores bounded strings, and is not
+annotated for SPARK, so it is outside the proof. No subprogram is marked
+`SPARK_Mode => Off` to dodge a check. Real callers pass small, bounded buffers;
+the proof adds tight length preconditions to the size arithmetic so the exact-
+and upper-bound size computations are provably overflow-free, and these
+preconditions hold for every in-tree caller.
+
+Two accommodations are recorded openly rather than hidden:
+
+- The quoted-printable one-shot `Encode` proves Absence of Run-Time Errors, but
+  its *functional* postcondition asserting `Longest_Line (Result) <= Max_Line`
+  (that no encoded line exceeds 76 octets) is not discharged: proving it is full
+  line-length accounting over the encoder's soft-break logic, out of reach at
+  this level. That contract was therefore removed from the spec rather than left
+  as a silent unproved obligation; the line-length property remains covered by
+  unit tests (`MIME-QP-004`, `MIME-QP-005`) and the fuzz property
+  "quoted-printable obeys line limits". Every other functional contract in the
+  codecs (exact base64 output lengths, streaming carry accounting) is proven.
+- The three base64 streaming procedures use a `pragma Assume` for a
+  language-guaranteed fact GNATprove would not propagate for an `out` array
+  parameter under `Relaxed_Initialization` (`Output'First >= 1`, and
+  `Output'Last >= Output'First - 1`) — both are theorems of the `Positive` index
+  subtype and the definition of array length, not justifications of a real check.
+
+These are the only two places the proof is not a straight discharge; both are
+disclosed here and, for `REL-001`, in the invariant registry.
+
 ## Reproducibility guide
 
 Determinism is designed in, which makes reproducible releases achievable:

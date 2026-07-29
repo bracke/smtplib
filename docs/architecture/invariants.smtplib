@@ -741,6 +741,17 @@ proof: none
 release-gate-status: deferred
 security-relevance: high
 
+id: REL-001
+title: The pure computational core is proved free of run-time errors
+statement: The tractable, self-contained computational units of the core -- the base64 and quoted-printable content-transfer codecs, the SMTP reply classification / enhanced-status / digit scanners, the EHLO capability keyword matcher, the DATA transformer's per-octet dot-transparency core, and the SMTP state-machine central transition validator -- are analysed by GNATprove under SPARK_Mode through the proof-only project spark_smtplib.gpr and discharge Absence of Run-Time Errors at level 2 (no overflow, no range, index, or division error) together with their own Pre/Post contracts, with zero unproved and zero justified checks. The proof compiles the SPARK-friendly foundational dependency specs the proven units name (Smtplib root, Text, Errors, Results, Limits, Protocol) and a single SPARK stub for the one non-SPARK dependency spec a proven unit references (Smtplib.Protocol.Commands, for its Verb enumeration only); the stub is used only by the proof project and never by a normal build. The proof project is a documented, opt-in release gate (check_smtplib --prove, or gnatprove -P spark_smtplib.gpr --level=2) and does not affect the ordinary alr build.
+packages: Smtplib.Internal.Codecs.Base64, Smtplib.Internal.Codecs.Quoted_Printable, Smtplib.Protocol_Replies, Smtplib.Capabilities, Smtplib.Protocol.Data, Smtplib.Protocol.State_Machine
+enforcement: contract, review
+unit-tests: none
+integration-tests: none
+proof: proven
+release-gate-status: proven
+security-relevance: medium
+
 id: NET-BACKEND-001
 title: The default network backend isolates GNAT.Sockets and honours the transport contracts
 statement: The default network backend (Smtplib.Backends.Default_Network) implements the backend-neutral resolver, connector, and connection interfaces over GNAT.Sockets, and it is one of only two units -- with its private raw-socket helper Smtplib.Internal.Network -- permitted to name GNAT.Sockets; the dependency-boundary audit in tools/check_smtplib forbids it in every other src/ unit, exactly as host file I/O is confined to the file-source and spool units. The transport contracts hold by construction: the resolver does forward resolution only (A and AAAA, never reverse DNS), bounded by the smaller of its list ceiling and Max_Dns_Results; the connector uses a non-blocking connect with a slice-bounded writability poll, so connect is interruptible by the operation deadline and cancellation token; a connection's Read reports a definite status and never returns zero octets as success, Write_All either writes the whole slice with status Fully_Written or reports the exact octet count transferred, and Close is idempotent. The capability query is honest (section 43): IPv4, IPv6, and interruptible connect and read/write are reported supported, interruptible resolution is reported unsupported because getaddrinfo has no timeout hook, and every TLS and random property is not this backend's concern and is reported unsupported. The backend keeps no process-global socket state (GNAT.Sockets self-initializes) and introduces no global mutable state.

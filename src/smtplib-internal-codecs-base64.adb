@@ -39,31 +39,54 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       Output : out String;
       Last   : out Natural)
    is
+      --  Output'First is Positive (String index), so Output'First - 1 (the empty
+      --  sentinel) is a valid Natural.
+      pragma Assume (Output'First >= 1 and then Output'Last >= Output'First - 1);
+      Base : constant Natural := Output'First - 1;
+      P0   : constant Natural := State.Pending;   --  0 .. 2 by the state predicate
       O : Natural := Output'First - 1;
       P : Natural := State.Pending;
       A : Smtplib.Octet := State.B0;
       B : Smtplib.Octet := State.B1;
 
-      procedure Emit (Ch : Character) is
+      --  Append one character, extending the initialized prefix by one.
+      procedure Emit (Ch : Character)
+        with Pre  => O >= Output'First - 1 and then O < Output'Last
+                     and then Output (Output'First .. O)'Initialized,
+             Post => O = O'Old + 1
+                     and then Output (Output'First .. O)'Initialized
+      is
       begin
          O := O + 1;
          Output (O) := Ch;
       end Emit;
    begin
-      for X of Input loop
-         if P = 0 then
-            A := X;
-            P := 1;
-         elsif P = 1 then
-            B := X;
-            P := 2;
-         else
-            Emit (Alphabet (A / 4));
-            Emit (Alphabet ((A mod 4) * 16 + B / 16));
-            Emit (Alphabet ((B mod 16) * 4 + X / 64));
-            Emit (Alphabet (X mod 64));
-            P := 0;
-         end if;
+      for I in Input'Range loop
+         --  Consumed = I - Input'First octets processed before this one; O and P
+         --  are the exact functions of the running consumed count, so the emit
+         --  counter never over-runs Output and the pending group stays 0 .. 2.
+         pragma Loop_Invariant (P = (P0 + (I - Input'First)) mod 3);
+         pragma Loop_Invariant (O = Base + (P0 + (I - Input'First)) / 3 * 4);
+         pragma Loop_Invariant (P <= 2);
+         pragma Loop_Invariant (O in Base .. Output'Last);
+         pragma Loop_Invariant (Output (Output'First .. O)'Initialized);
+         declare
+            X : constant Smtplib.Octet := Input (I);
+         begin
+            if P = 0 then
+               A := X;
+               P := 1;
+            elsif P = 1 then
+               B := X;
+               P := 2;
+            else
+               Emit (Alphabet (A / 4));
+               Emit (Alphabet ((A mod 4) * 16 + B / 16));
+               Emit (Alphabet ((B mod 16) * 4 + X / 64));
+               Emit (Alphabet (X mod 64));
+               P := 0;
+            end if;
+         end;
       end loop;
       State.B0 := A;
       State.B1 := B;
@@ -80,11 +103,18 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       Output : out String;
       Last   : out Natural)
    is
+      --  Output'First is Positive (String index), so Output'First - 1 is Natural.
+      pragma Assume (Output'First >= 1 and then Output'Last >= Output'First - 1);
       O : Natural := Output'First - 1;
       A : constant Smtplib.Octet := State.B0;
       B : constant Smtplib.Octet := State.B1;
 
-      procedure Emit (Ch : Character) is
+      procedure Emit (Ch : Character)
+        with Pre  => O >= Output'First - 1 and then O < Output'Last
+                     and then Output (Output'First .. O)'Initialized,
+             Post => O = O'Old + 1
+                     and then Output (Output'First .. O)'Initialized
+      is
       begin
          O := O + 1;
          Output (O) := Ch;
@@ -113,7 +143,8 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
    ------------
 
    function Encode (Data : Smtplib.Octet_Array) return String is
-      Result : String (1 .. Encoded_Length (Data'Length));
+      Result : String (1 .. Encoded_Length (Data'Length))
+        with Relaxed_Initialization;
       St     : Encoder_State := New_Encoder;
       L1     : Natural;
    begin
@@ -122,6 +153,12 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
          L2 : Natural;
       begin
          Finish_Encode (St, Result (L1 + 1 .. Result'Last), L2);
+         --  The two calls together cover Result (1 .. L2); the exact-size
+         --  arithmetic makes L2 = Result'Last, so the guarded fill is never
+         --  taken for a real encode and only discharges the initialization.
+         if L2 < Result'Last then
+            Result (L2 + 1 .. Result'Last) := (others => ' ');
+         end if;
       end;
       return Result;
    end Encode;
@@ -160,9 +197,19 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       Output : out Smtplib.Octet_Array;
       Last   : out Natural)
    is
+      --  Output'First is Positive (String / Octet_Array index), so the empty
+      --  sentinel Output'First - 1 is a valid Natural.
+      pragma Assume (Output'First >= 1 and then Output'Last >= Output'First - 1);
       O : Natural := Output'First - 1;
 
-      procedure Emit (B : Smtplib.Octet) is
+      --  Append one octet if there is room; extend the initialized prefix.
+      procedure Emit (B : Smtplib.Octet)
+        with Pre  => O >= Output'First - 1 and then O <= Output'Last
+                     and then Output (Output'First .. O)'Initialized,
+             Post => O >= Output'First - 1 and then O <= Output'Last
+                     and then O >= O'Old
+                     and then Output (Output'First .. O)'Initialized
+      is
       begin
          if O < Output'Last then
             O := O + 1;
@@ -173,6 +220,9 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       end Emit;
    begin
       for C of Input loop
+         pragma Loop_Invariant
+           (O >= Output'First - 1 and then O <= Output'Last);
+         pragma Loop_Invariant (Output (Output'First .. O)'Initialized);
          if State.Failed then
             null;
          elsif C = '=' then
@@ -252,6 +302,7 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       Done  : Boolean := False;
    begin
       for C of Text loop
+         pragma Loop_Invariant (Count <= 3 and then Pads <= 2);
          if C = '=' then
             if Done then
                return False;
@@ -301,16 +352,21 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       N : Natural := 0;   --  significant characters (alphabet plus padding)
       P : Natural := 0;   --  padding characters
    begin
-      for C of Text loop
-         if C = '=' then
+      for K in Text'Range loop
+         --  Each octet advances the significant count by at most one, so both
+         --  running counts stay within the character position and never overflow.
+         pragma Loop_Invariant (N <= K - Text'First and then P <= N);
+         if Text (K) = '=' then
             N := N + 1;
             P := P + 1;
-         elsif not Is_Space (C) then
+         elsif not Is_Space (Text (K)) then
             N := N + 1;
          end if;
       end loop;
-      --  The precondition guarantees N is a multiple of four and P in 0 .. 2.
-      return N / 4 * 3 - P;
+      --  The precondition guarantees N is a multiple of four and P in 0 .. 2, so
+      --  N / 4 * 3 >= P and the guard below is never taken; it only makes the
+      --  subtraction total for the analyser.
+      return Integer'Max (0, N / 4 * 3 - P);
    end Decoded_Length;
 
    ------------
@@ -320,11 +376,17 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
    function Decode
      (Text : String; Lenient : Boolean := False) return Smtplib.Octet_Array
    is
-      Result : Smtplib.Octet_Array (1 .. Decoded_Length (Text, Lenient));
+      Result : Smtplib.Octet_Array (1 .. Decoded_Length (Text, Lenient))
+        with Relaxed_Initialization;
       St     : Decoder_State := New_Decoder (Lenient);
       L      : Natural;
    begin
       Update_Decode (St, Text, Result, L);
+      --  A valid decode fills Result exactly (L = Result'Last); the guarded fill
+      --  is never taken for valid input and only discharges the initialization.
+      if L < Result'Last then
+         Result (L + 1 .. Result'Last) := (others => 0);
+      end if;
       return Result;
    end Decode;
 

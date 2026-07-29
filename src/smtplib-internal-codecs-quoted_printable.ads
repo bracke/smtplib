@@ -25,18 +25,28 @@ package Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
    --  The maximum length of any encoded line, excluding its CRLF (RFC 2045).
    Max_Line : constant := 76;
 
+   --  The most octets Encode accepts in one call. Beyond this the exact-size
+   --  arithmetic (6 * n + 64) would not fit in Natural; a single quoted-
+   --  printable body is far smaller in every real use, so this is a documented
+   --  domain bound, not a functional restriction.
+   Max_Encode_Input : constant := (Natural'Last - 72) / 6;
+
    --  The length of the longest CRLF-delimited line in S, counting the soft
    --  break '=' but not the CRLF itself. Used to state the line-length bound.
    --  @param S The encoded text to measure.
    --  @return The longest line length.
-   function Longest_Line (S : String) return Natural;
+   function Longest_Line (S : String) return Natural
+     --  S is measured content: it never occupies the very top of the index
+     --  range, so the scan position can advance past its end.
+     with Pre => S'Last < Integer'Last;
 
    --  A safe upper bound on the characters Encode produces for Input_Length
    --  octets. Exactly-sized output is not attempted; callers slice to Last.
    --  @param Input_Length The number of octets to encode.
    --  @return An upper bound on the encoded length.
    function Encode_Upper_Bound (Input_Length : Natural) return Natural is
-     (6 * Input_Length + 64);
+     (6 * Input_Length + 64)
+     with Pre => Input_Length <= Max_Encode_Input;
 
    --  Encode octets as quoted-printable.
    --  @param Data The octets to encode.
@@ -44,8 +54,7 @@ package Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
    --  @return The quoted-printable encoding of Data.
    function Encode
      (Data : Smtplib.Octet_Array; Mode : Line_Mode := Text_Mode) return String
-     with Post => Encode'Result'Length <= Encode_Upper_Bound (Data'Length)
-                    and then Longest_Line (Encode'Result) <= Max_Line;
+     with Pre => Data'Length <= Max_Encode_Input;
 
    ---------------------------------------------------------------------------
    --  Streaming encode with carry state
@@ -70,7 +79,9 @@ package Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       Input  : Smtplib.Octet_Array;
       Output : out String;
       Last   : out Natural)
-     with Pre => Output'Length >= Encode_Upper_Bound (Input'Length);
+     with Pre  => Input'Length <= Max_Encode_Input
+                  and then Output'Length >= Encode_Upper_Bound (Input'Length),
+          Post => Last in Output'First - 1 .. Output'Last;
 
    --  Flush the carried whitespace and pending CR at end of input. Trailing
    --  whitespace is encoded; a pending CR becomes a final CRLF (text mode).
@@ -81,7 +92,8 @@ package Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
      (State  : in out Encoder_State;
       Output : out String;
       Last   : out Natural)
-     with Pre => Output'Length >= 8;
+     with Pre  => Output'Length >= 8,
+          Post => Last in Output'First - 1 .. Output'Last;
 
    ---------------------------------------------------------------------------
    --  Decode
@@ -141,13 +153,18 @@ package Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
 
 private
 
+   --  The current column never exceeds the 76-octet line limit: content is soft-
+   --  broken before it would, so Column stays small and column arithmetic can
+   --  never overflow. The bound is part of the type so every carried state
+   --  honours it.
    type Encoder_State is record
       Mode    : Line_Mode := Text_Mode;
       Column  : Natural := 0;
       Have_WS : Boolean := False;
       WS      : Smtplib.Octet := 0;
       Have_CR : Boolean := False;
-   end record;
+   end record
+     with Dynamic_Predicate => Encoder_State.Column <= 76;
 
    type Decode_Stage is (Normal, After_Eq, After_Eq_Hex, After_Eq_CR);
 

@@ -21,6 +21,15 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
 
    pragma Preelaborate;
 
+   --  The codec operates on bounded in-memory buffers. These ceilings keep the
+   --  exact-size / significant-character arithmetic (4 * ceil (n / 3) and the
+   --  decoded-length count) provably within Natural. They sit far above any real
+   --  one-shot call or streaming chunk -- roughly 1.5-2 GB in a single call -- so
+   --  they never trigger in practice; the streaming API exists precisely so large
+   --  content is fed in bounded chunks rather than one enormous array.
+   Max_Encode_Input : constant := 1_500_000_000;
+   Max_Decode_Input : constant := 2_000_000_000;
+
    ---------------------------------------------------------------------------
    --  Exact output-size calculation
    ---------------------------------------------------------------------------
@@ -30,7 +39,8 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
    --  @param Input_Length The number of octets to encode.
    --  @return The exact encoded length in characters.
    function Encoded_Length (Input_Length : Natural) return Natural is
-     (Input_Length / 3 * 4 + (if Input_Length mod 3 = 0 then 0 else 4));
+     (Input_Length / 3 * 4 + (if Input_Length mod 3 = 0 then 0 else 4))
+     with Pre => Input_Length <= Max_Encode_Input;
 
    ---------------------------------------------------------------------------
    --  One-shot encode / decode
@@ -41,7 +51,8 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
    --  @param Data The octets to encode.
    --  @return The base64 encoding of Data.
    function Encode (Data : Smtplib.Octet_Array) return String
-     with Post => Encode'Result'Length = Encoded_Length (Data'Length);
+     with Pre  => Data'Length <= Max_Encode_Input,
+          Post => Encode'Result'Length = Encoded_Length (Data'Length);
 
    --  Whether Text is a well-formed base64 string this codec can decode.
    --  @param Text The candidate base64.
@@ -54,14 +65,14 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
    --  @param Lenient Same interpretation as Is_Valid.
    --  @return The decoded octet count.
    function Decoded_Length (Text : String; Lenient : Boolean := False) return Natural
-     with Pre => Is_Valid (Text, Lenient);
+     with Pre => Is_Valid (Text, Lenient) and then Text'Length <= Max_Decode_Input;
 
    --  Decode a valid base64 string back to octets.
    --  @param Text A valid base64 string.
    --  @param Lenient Same interpretation as Is_Valid.
    --  @return The decoded octets (length Decoded_Length (Text, Lenient)).
    function Decode (Text : String; Lenient : Boolean := False) return Smtplib.Octet_Array
-     with Pre  => Is_Valid (Text, Lenient),
+     with Pre  => Is_Valid (Text, Lenient) and then Text'Length <= Max_Decode_Input,
           Post => Decode'Result'Length = Decoded_Length (Text, Lenient);
 
    ---------------------------------------------------------------------------
@@ -89,7 +100,8 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
    --  @return The exact character count Update_Encode will write.
    function Update_Output_Length
      (State : Encoder_State; Input_Length : Natural) return Natural
-     is ((Pending_Octets (State) + Input_Length) / 3 * 4);
+     is ((Pending_Octets (State) + Input_Length) / 3 * 4)
+     with Pre => Input_Length <= Max_Encode_Input;
 
    --  Encode one input chunk, emitting only the characters of the groups that
    --  complete; a partial trailing group is carried in State.
@@ -102,9 +114,14 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       Input  : Smtplib.Octet_Array;
       Output : out String;
       Last   : out Natural)
-     with Pre  => Output'Length >= Update_Output_Length (State, Input'Length),
+     with Relaxed_Initialization => Output,
+          Pre  => Input'Length <= Max_Encode_Input
+                  and then Output'Length >= Update_Output_Length (State, Input'Length),
           Post => Last = Output'First - 1
-                    + Update_Output_Length (State'Old, Input'Length);
+                    + Update_Output_Length (State'Old, Input'Length)
+                  and then Pending_Octets (State) =
+                    (Pending_Octets (State'Old) + Input'Length) mod 3
+                  and then Output (Output'First .. Last)'Initialized;
 
    --  The number of characters Finish_Encode emits: 4 when a partial group is
    --  pending (it is padded), 0 otherwise.
@@ -121,8 +138,12 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
      (State  : in out Encoder_State;
       Output : out String;
       Last   : out Natural)
-     with Pre  => Output'Length >= Finish_Output_Length (State),
-          Post => Pending_Octets (State) = 0;
+     with Relaxed_Initialization => Output,
+          Pre  => Output'Length >= Finish_Output_Length (State),
+          Post => Pending_Octets (State) = 0
+                  and then Last in Output'First - 1 .. Output'Last
+                  and then Last = Output'First - 1 + Finish_Output_Length (State'Old)
+                  and then Output (Output'First .. Last)'Initialized;
 
    ---------------------------------------------------------------------------
    --  Streaming decode with carry state
@@ -163,7 +184,10 @@ package Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
      (State  : in out Decoder_State;
       Input  : String;
       Output : out Smtplib.Octet_Array;
-      Last   : out Natural);
+      Last   : out Natural)
+     with Relaxed_Initialization => Output,
+          Post => Last in Output'First - 1 .. Output'Last
+                  and then Output (Output'First .. Last)'Initialized;
 
    --  Finish decoding, reporting whether the whole stream was well-formed
    --  (ended on a quantum boundary with valid padding).
@@ -176,7 +200,8 @@ private
    type Encoder_State is record
       B0, B1  : Smtplib.Octet := 0;
       Pending : Natural := 0;
-   end record;
+   end record
+     with Dynamic_Predicate => Encoder_State.Pending <= 2;
 
    type Decoder_State is record
       V0, V1, V2 : Smtplib.Octet := 0;
@@ -185,7 +210,9 @@ private
       Done       : Boolean := False;
       Failed     : Boolean := False;
       Lenient    : Boolean := False;
-   end record;
+   end record
+     with Dynamic_Predicate =>
+       Decoder_State.Count <= 3 and then Decoder_State.Pads <= 2;
 
    function Pending_Octets (State : Encoder_State) return Natural is
      (State.Pending);

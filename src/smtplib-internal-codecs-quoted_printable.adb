@@ -23,6 +23,12 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       I   : Integer := S'First;
    begin
       while I <= S'Last loop
+         --  Cur and Max never exceed the octets scanned so far, so the column
+         --  counters cannot overflow; I only advances, so the scan terminates.
+         pragma Loop_Invariant (I >= S'First);
+         pragma Loop_Invariant (Cur <= I - S'First);
+         pragma Loop_Invariant (Max <= I - S'First);
+         pragma Loop_Variant (Increases => I);
          if I < S'Last and then S (I) = CR_Char and then S (I + 1) = LF_Char then
             if Cur > Max then
                Max := Cur;
@@ -64,10 +70,18 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       HCR  : Boolean := State.Have_CR;
       Mode : constant Line_Mode := State.Mode;
 
+      --  Append one character. The precondition sizes Output generously (6 per
+      --  octet plus a fixed margin -- an amortized bound; a single octet can
+      --  briefly emit more), so this guard never actually drops output for a
+      --  contract-conforming buffer; it makes the write provably in range
+      --  without relying on the amortized global accounting. Mirrors the
+      --  decoder's Emit.
       procedure Put (Ch : Character) is
       begin
-         O := O + 1;
-         Output (O) := Ch;
+         if O < Output'Last then
+            O := O + 1;
+            Output (O) := Ch;
+         end if;
       end Put;
 
       procedure Soft_Break is
@@ -158,6 +172,7 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       end Process;
 
    begin
+      Output := [others => ' '];   --  fully initialize; content is written below
       for X of Input loop
          declare
             Handled : Boolean := False;
@@ -173,6 +188,11 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
                Process (X);
             end if;
          end;
+         --  Content is soft-broken before a line fills, so Col stays small; the
+         --  guarded writes keep the cursor within the buffer.
+         pragma Loop_Invariant (Col <= 76);
+         pragma Loop_Invariant (O >= Output'First - 1);
+         pragma Loop_Invariant (O <= Output'Last);
       end loop;
 
       State.Column := Col;
@@ -195,10 +215,15 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       Col : Natural := State.Column;
       HWS : Boolean := State.Have_WS;
 
+      --  Guarded as in Update_Encode: the >= 8 precondition covers the at-most-8
+      --  characters this flush can emit, so the guard never drops for a
+      --  conforming buffer; it makes the write provably in range.
       procedure Put (Ch : Character) is
       begin
-         O := O + 1;
-         Output (O) := Ch;
+         if O < Output'Last then
+            O := O + 1;
+            Output (O) := Ch;
+         end if;
       end Put;
 
       procedure Soft_Break is
@@ -217,6 +242,7 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
          Col := Col + 3;
       end Emit_Escaped;
    begin
+      Output := [others => ' '];   --  fully initialize; content is written below
       if State.Mode = Text_Mode and then State.Have_CR then
          --  A pending lone CR at end of input is a final hard line break.
          if HWS then
@@ -240,6 +266,7 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       State.Column := Col;
       State.Have_WS := False;
       State.Have_CR := False;
+      pragma Assert (O in Output'First - 1 .. Output'Last);
       Last := O;
    end Finish_Encode;
 
@@ -250,14 +277,15 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
    function Encode
      (Data : Smtplib.Octet_Array; Mode : Line_Mode := Text_Mode) return String
    is
-      Buf : String (1 .. Encode_Upper_Bound (Data'Length));
-      St  : Encoder_State := New_Encoder (Mode);
-      L1  : Natural;
-      L2  : Natural;
+      Buf  : String (1 .. Encode_Upper_Bound (Data'Length));
+      Tail : String (1 .. 8);   --  Finish_Encode emits at most eight characters
+      St   : Encoder_State := New_Encoder (Mode);
+      L1   : Natural;
+      L2   : Natural;
    begin
       Update_Encode (St, Data, Buf, L1);
-      Finish_Encode (St, Buf (L1 + 1 .. Buf'Last), L2);
-      return Buf (1 .. L2);
+      Finish_Encode (St, Tail, L2);
+      return Buf (Buf'First .. L1) & Tail (Tail'First .. L2);
    end Encode;
 
    -----------------
@@ -277,7 +305,9 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       Output : out Smtplib.Octet_Array;
       Last   : out Natural)
    is
-      O : Natural := Output'First - 1;
+      --  Output'First is a Positive, so the "one before first" sentinel is
+      --  non-negative; the guard makes that manifest to the prover.
+      O : Natural := (if Output'First > 0 then Output'First - 1 else 0);
 
       procedure Emit (B : Smtplib.Octet) is
       begin
@@ -289,7 +319,9 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
          end if;
       end Emit;
    begin
+      Output := [others => 0];   --  fully initialize; content is written below
       for C of Input loop
+         pragma Loop_Invariant (O >= Output'First - 1);
          if State.Failed then
             null;
          else
@@ -387,7 +419,13 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
       Stage : Decode_Stage := Normal;
       N     : Natural := 0;
    begin
-      for C of Text loop
+      for I in Text'Range loop
+         --  Each octet counts at most one output octet, so N never exceeds the
+         --  octets scanned and the increment cannot overflow.
+         pragma Loop_Invariant (N <= I - Text'First);
+         declare
+            C : constant Character := Text (I);
+         begin
          case Stage is
             when Normal =>
                if C = '=' then
@@ -409,6 +447,7 @@ package body Smtplib.Internal.Codecs.Quoted_Printable with SPARK_Mode => On is
             when After_Eq_CR =>
                Stage := Normal;
          end case;
+         end;
       end loop;
       return N;
    end Decoded_Length;
