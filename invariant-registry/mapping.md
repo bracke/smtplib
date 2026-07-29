@@ -9,9 +9,12 @@ tests, proof, security relevance).
 **Status values:** `planned` (not yet enforced), `enforced` (code + a green unit
 test), `proven` (also covered by proof or a durable/adapter conformance test).
 
-**Groups:** `ADDR-*`, `HDR-*`, `MIME-*`, `MSG-*`, `SMTP-*`, `AUTH-*`, `TLS-*`,
-`PROXY-*`, `DIAG-*`.
+**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `MIME-*`, `MSG-*`, `SMTP-*`, `AUTH-*`,
+`TLS-*`, `PROXY-*`, `DIAG-*`.
 
 | ID | Title | Phase | Status |
 |----|-------|-------|--------|
-| _none yet_ | | | |
+| CORE-001 | Errors are values, not exceptions | 1 | enforced |
+| CORE-002 | No hidden global mutable state | 1 | planned |
+| CORE-003 | External processing is bounded | 1 | enforced |
+| CORE-004 | Public semantic text is UTF-8 | 1 | planned |

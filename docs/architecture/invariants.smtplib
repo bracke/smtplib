@@ -41,5 +41,49 @@
 #
 # BODY
 # ----
-# No invariants are registered yet (Phase 0). Entries land as the domain layers
+# Foundational (Phase 1) invariants. Further entries land as the domain layers
 # are implemented, each with a corresponding row in the human index.
+
+id: CORE-001
+title: Errors are values, not exceptions
+statement: Ordinary operational failures are reported as structured result values carrying an Errors.Error, never as exceptions. Value accessors on results require success through preconditions and never silently return a default after failure.
+packages: Smtplib.Errors, Smtplib.Results
+enforcement: contract, construction
+unit-tests: CORE-RESULT-001, CORE-RESULT-002, CORE-RESULT-003, ERR-MAKE-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: CORE-002
+title: No hidden global mutable state
+statement: The foundational packages hold no library-level mutable variables; every value is constructed and then read. The packages are Pure or Preelaborate and expose only immutable value types.
+packages: Smtplib, Smtplib.Errors, Smtplib.Results, Smtplib.Limits, Smtplib.Diagnostics, Smtplib.Extensions, Smtplib.Unsafe
+enforcement: construction, review
+unit-tests: none
+integration-tests: none
+proof: none
+release-gate-status: planned
+security-relevance: medium
+
+id: CORE-003
+title: External processing is bounded
+statement: Every externally driven quantity is bounded by a fixed compile-time capacity. Argument lists, causal chains, warning lists, diagnostic field lists, and all stored strings have fixed maxima and drop overflow rather than growing; no unbounded container appears on any input-driven path.
+packages: Smtplib.Text, Smtplib.Errors, Smtplib.Results, Smtplib.Limits, Smtplib.Diagnostics
+enforcement: type-system, construction
+unit-tests: ERR-ARG-002, ERR-CAUSE-002, CORE-WARN-001, DIAG-BOUND-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: CORE-004
+title: Public semantic text is UTF-8
+statement: Public semantic String values are UTF-8 unless a declaration documents that it is ASCII. Raw message and protocol content uses the octet abstractions rather than String.
+packages: Smtplib
+enforcement: review
+unit-tests: none
+integration-tests: none
+proof: none
+release-gate-status: planned
+security-relevance: low
