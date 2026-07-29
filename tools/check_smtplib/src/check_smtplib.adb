@@ -131,6 +131,7 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-transactions.ads");
       Need_File ("src/smtplib-backends.ads");
       Need_File ("src/smtplib-backends-default_random.ads");
+      Need_File ("src/smtplib-backends-default_network.ads");
       Need_File ("src/smtplib-configuration.ads");
       Need_File ("src/smtplib-submission.ads");
       Need_File ("src/smtplib-pools.ads");
@@ -162,6 +163,16 @@ procedure Check_Smtplib is
         or else Name = "smtplib-spooling.adb"
         or else Name = "smtplib-configuration.adb";
 
+      --  GNAT.Sockets is isolated to the default network backend and its
+      --  private raw-socket helper, exactly as host file I/O is isolated to the
+      --  file-source and spool units. Those two units alone are exempt from the
+      --  socket forbid; every other src/ unit is not.
+      Network_Backend_Unit : constant Boolean :=
+        Name = "smtplib-backends-default_network.ads"
+        or else Name = "smtplib-backends-default_network.adb"
+        or else Name = "smtplib-internal-network.ads"
+        or else Name = "smtplib-internal-network.adb";
+
       procedure Forbid (Pkg : String) is
       begin
          if Files.File_Contains (Full, "with " & Pkg) then
@@ -176,6 +187,14 @@ procedure Check_Smtplib is
             Forbid (Pkg);
          end if;
       end Forbid_Host_Io;
+
+      --  A raw-socket dependency permitted only in the network backend units.
+      procedure Forbid_Socket (Pkg : String) is
+      begin
+         if not Network_Backend_Unit then
+            Forbid (Pkg);
+         end if;
+      end Forbid_Socket;
    begin
       --  Application-stack layers a low-level mail library must never reach up
       --  into.
@@ -191,9 +210,9 @@ procedure Check_Smtplib is
       Forbid ("Navigation");
       Forbid ("Templates");
       --  Host and backend transport leaks: allowed only in the dedicated
-      --  backend/internal units that arrive in later phases, never in general
-      --  src/.
-      Forbid ("GNAT.Sockets");
+      --  backend/internal units, never in general src/. GNAT.Sockets is
+      --  confined to the default network backend and its raw-socket helper.
+      Forbid_Socket ("GNAT.Sockets");
       Forbid ("AWS");
       --  File I/O: permitted only in the file-backed content source.
       Forbid_Host_Io ("Ada.Directories");

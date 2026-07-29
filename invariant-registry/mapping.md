@@ -80,3 +80,4 @@ itself is not yet provided in this build).
 | DIAG-001 | Diagnostics and progress have no protocol effect | 19 | enforced |
 | DIAG-002 | Privacy filtering runs before any sink invocation | 19 | enforced |
 | TLS-BACKEND-001 | The default TLS backend fails closed and never fakes TLS | 20 | deferred |
+| NET-BACKEND-001 | The default network backend isolates GNAT.Sockets and honours the transport contracts | 21 | enforced |

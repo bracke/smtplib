@@ -740,3 +740,14 @@ integration-tests: none
 proof: none
 release-gate-status: deferred
 security-relevance: high
+
+id: NET-BACKEND-001
+title: The default network backend isolates GNAT.Sockets and honours the transport contracts
+statement: The default network backend (Smtplib.Backends.Default_Network) implements the backend-neutral resolver, connector, and connection interfaces over GNAT.Sockets, and it is one of only two units -- with its private raw-socket helper Smtplib.Internal.Network -- permitted to name GNAT.Sockets; the dependency-boundary audit in tools/check_smtplib forbids it in every other src/ unit, exactly as host file I/O is confined to the file-source and spool units. The transport contracts hold by construction: the resolver does forward resolution only (A and AAAA, never reverse DNS), bounded by the smaller of its list ceiling and Max_Dns_Results; the connector uses a non-blocking connect with a slice-bounded writability poll, so connect is interruptible by the operation deadline and cancellation token; a connection's Read reports a definite status and never returns zero octets as success, Write_All either writes the whole slice with status Fully_Written or reports the exact octet count transferred, and Close is idempotent. The capability query is honest (section 43): IPv4, IPv6, and interruptible connect and read/write are reported supported, interruptible resolution is reported unsupported because getaddrinfo has no timeout hook, and every TLS and random property is not this backend's concern and is reported unsupported. The backend keeps no process-global socket state (GNAT.Sockets self-initializes) and introduces no global mutable state.
+packages: Smtplib.Backends.Default_Network, Smtplib.Internal.Network
+enforcement: type-system, construction, review
+unit-tests: NET-BACKEND-001, NET-BACKEND-002, NET-BACKEND-003, NET-BACKEND-004, NET-BACKEND-005
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium

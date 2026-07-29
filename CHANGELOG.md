@@ -8,6 +8,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 21a: the default network backend over `GNAT.Sockets`.
+  `Smtplib.Backends.Default_Network` supplies concrete implementations of the
+  backend-neutral resolver, connector, and connection interfaces, with all
+  raw-socket code confined to it and its private helper
+  `Smtplib.Internal.Network`. The resolver turns a name into a bounded,
+  family-ordered address list (A and AAAA via `getaddrinfo`, never reverse DNS),
+  capped by the smaller of its list ceiling and `Max_Dns_Results`. The connector
+  uses a **non-blocking connect followed by a slice-bounded writability poll**
+  (`Check_Selector`), so a connect is interruptible by the operation deadline and
+  cancellation token rather than blocking indefinitely; `Read` and `Write_All`
+  likewise wait in bounded `SO_RCVTIMEO`/`SO_SNDTIMEO` slices, re-checking
+  cancellation and the deadline between them. The three connection contracts hold
+  by construction: `Read` always reports a definite status and never returns zero
+  octets as success; `Write_All` **either writes the whole slice or returns the
+  exact octet count transferred**; `Close` is **idempotent**. The capability
+  query is honest — IPv4, IPv6, and interruptible connect/read/write are
+  supported, interruptible resolution is **not** (`getaddrinfo` has no timeout
+  hook), and TLS/random are not this backend's concern. The backend keeps no
+  process-global socket state (`GNAT.Sockets` self-initializes in this runtime).
+  The `check_smtplib` boundary audit is extended to permit `with GNAT.Sockets`
+  **only** in these two units, mirroring the file-source/spool `Ada.Directories`
+  exemptions; every other `src/` unit still forbids it. Registry entry
+  `NET-BACKEND-001` records the isolation and the transport contracts. 5 new
+  AUnit tests (`NET-BACKEND-001..005`) run against a real `127.0.0.1` loopback
+  listener on an ephemeral port: a full-slice `Write_All` + `Read` round-trip,
+  idempotent `Close`, a structured (non-exception) failure for a refused connect,
+  a bounded loopback resolution of `localhost`, and the honest capability report.
+
 - Phase 20: the default TLS backend as an honest, deferred seam. The stack has
   no TLS library, so `Smtplib.Backends.Default_Tls.Unavailable_Tls_Backend` is a
   deliberate placeholder, not a TLS implementation: it performs no cryptography,

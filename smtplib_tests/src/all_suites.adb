@@ -34,6 +34,7 @@ with Diagnostics_Wiring_Tests;
 with Pool_Tests;
 with Async_Tests;
 with Default_Tls_Tests;
+with Network_Backend_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -76,6 +77,7 @@ package body All_Suites is
       Pool_Tests.Add_Tests (Result);
       Async_Tests.Add_Tests (Result);
       Default_Tls_Tests.Add_Tests (Result);
+      Network_Backend_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;
