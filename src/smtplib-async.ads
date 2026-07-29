@@ -168,6 +168,20 @@ package Smtplib.Async is
    --  @param Handle The handle to wait on.
    procedure Wait (Handle : Submission_Handle);
 
+   --  Block until the handle reaches a terminal state OR the deadline elapses,
+   --  whichever comes first, honouring the deadline WHILE blocked via a timed
+   --  wait on the terminal barrier (a real-time bound, so it returns even for a
+   --  never-completing handle). Completed is True when the handle is terminal on
+   --  return, False when the deadline elapsed first. A null handle is trivially
+   --  complete. Never busy-waits.
+   --  @param Handle The handle to wait on.
+   --  @param Timeout The maximum real-time span to wait.
+   --  @param Completed True if terminal, False if the timeout elapsed first.
+   procedure Wait
+     (Handle    : Submission_Handle;
+      Timeout   : Duration;
+      Completed : out Boolean);
+
    --  The submission result once the handle is terminal. Before completion (and
    --  for No_Handle) this is a default failure result; callers gate on
    --  Is_Complete / Wait first.

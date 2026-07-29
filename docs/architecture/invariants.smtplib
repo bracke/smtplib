@@ -667,10 +667,10 @@ security-relevance: high
 
 id: POOL-002
 title: A leased session belongs to exactly one owner
-statement: A pooled session is handed to at most one lease at a time. Two concurrent checkouts either receive different sessions or one waits; the pool never hands the same session to two tasks, and a task never operates on another task's leased session. Checkout has a deadline and a cancellation check, blocks in fair FIFO order when at capacity (bounded total and per key), and shutdown is deterministic: it closes every idle session, refuses new checkouts, releases blocked waiters, and waits on a protected barrier for outstanding leases to return -- no leaked session, no unsafe task abort. All pool tasking is confined to the protected control object; the session store is opened and closed outside the lock by the slot's single owner.
+statement: A pooled session is handed to at most one lease at a time. Two concurrent checkouts either receive different sessions or one waits; the pool never hands the same session to two tasks, and a task never operates on another task's leased session. Checkout honours its deadline and cancellation both before it blocks AND while blocked: a checkout queued in the FIFO waiter queue waits on the grant barrier in bounded real-time slices (matching the network backend's sliced timed waits), re-checking the cancellation token and deadline between slices, and returns Cancelled or Timed_Out and removes itself cleanly from the queue (a grant that races in is honoured instead, so no reserved slot is stranded and no queue slot leaks). It blocks in fair FIFO order when at capacity (bounded total and per key). The injected clock still governs idle-expiry and max-age; only the blocked-wait bound uses real time. Shutdown is deterministic: it closes every idle session, refuses new checkouts, releases blocked waiters, and waits on a protected barrier for outstanding leases to return -- no leaked session, no unsafe task abort. All pool tasking is confined to the protected control object; the session store is opened and closed outside the lock by the slot's single owner. This POSIX/real-time behaviour is what the sliced wait targets; on a host without real-time delays a checkout still honours the deadline at every unblock.
 packages: Smtplib.Pools
 enforcement: type-system, construction
-unit-tests: POOL-002, POOL-CAP, POOL-SHUT
+unit-tests: POOL-002, POOL-CAP, POOL-SHUT, POOL-DEADLINE-001, POOL-CANCEL-001
 integration-tests: none
 proof: none
 release-gate-status: enforced

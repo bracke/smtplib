@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Blocked pool checkout and async wait now honour their deadline and
+  cancellation WHILE blocked (`POOL-002`).** A `Smtplib.Pools` checkout queued in
+  the FIFO waiter queue previously woke only on a returning lease or shutdown;
+  it now waits on the grant barrier in bounded real-time slices (≤50 ms,
+  matching the network backend's sliced timed waits), re-checking its
+  cancellation token and deadline between slices and returning `Cancelled` /
+  `Timed_Out` while removing itself cleanly from the queue (a grant that races in
+  is honoured instead, so no reserved slot is stranded and no queue slot leaks).
+  `Smtplib.Async` gains a `Wait (Handle, Timeout, Completed)` overload that
+  honours a deadline via a timed wait on the terminal barrier, so a
+  never-completing handle returns within the bound. The injected clock still
+  governs idle-expiry / max-age; only the blocked-wait bound uses real time
+  (POSIX real-time delays). New `POOL-DEADLINE-001`, `POOL-CANCEL-001`, and
+  `ASYNC-WAIT-001` tests. Closes the previously documented blocked-checkout /
+  async-wait deadline limitation.
+
 ### Security
 
 - **Real POSIX secure spool-file creation (`SPOOL-001`).** File-backed spool

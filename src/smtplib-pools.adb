@@ -237,6 +237,28 @@ package body Smtplib.Pools is
          Grants (Id)  := (Reserve_Wait, 0);
       end End_Wait;
 
+      procedure Abandon_Wait
+        (Id : Waiter_Id; Grant : out Reserve_Result; Was_Granted : out Boolean)
+      is
+      begin
+         if Granted (Id) then
+            --  A grant raced in with the timeout/cancellation: a slot is already
+            --  reserved for this waiter, so hand the grant back for the caller to
+            --  service (Grant_Head already decremented Waiting_N for it).
+            Grant       := Grants (Id);
+            Was_Granted := True;
+         else
+            --  Still queued: drop it from the FIFO so a returning session never
+            --  grants a departed waiter and no queue slot leaks.
+            Grant       := (Reserve_Wait, 0);
+            Was_Granted := False;
+            Waiting_N   := Waiting_N - 1;
+         end if;
+         In_Use (Id)  := False;
+         Granted (Id) := False;
+         Grants (Id)  := (Reserve_Wait, 0);
+      end Abandon_Wait;
+
       entry Await_Grant (for Id in Waiter_Id) when Granted (Id) is
       begin
          null;
@@ -333,6 +355,13 @@ package body Smtplib.Pools is
    --  Non-protected operations
    ---------------------------------------------------------------------------
 
+   --  Longest a blocked checkout waits on the grant barrier before returning to
+   --  re-check its cancellation token and deadline. Bounds how promptly a blocked
+   --  waiter observes cancellation / deadline expiry without busy-waiting, exactly
+   --  like the network backend's poll slicing. A grant that lands mid-slice wakes
+   --  the waiter immediately (the timed entry-call rendezvous completes at once).
+   Wait_Slice : constant Duration := 0.05;
+
    function Now_Of
      (Pool : Session_Pool; Context : Clocks.Operation_Context)
       return Net.Monotonic_Instant is
@@ -427,18 +456,58 @@ package body Smtplib.Pools is
 
             when Reserve_Wait =>
                declare
-                  Id : Waiter_Id;
-                  Ok : Boolean;
+                  Id             : Waiter_Id;
+                  Ok             : Boolean;
+                  Granted        : Boolean := False;
+                  Abandon_Grant  : Reserve_Result;
+                  Raced_Grant    : Boolean;
+                  Cancelled_Wait : Boolean := False;
                begin
                   Pool.Ctrl.Begin_Wait (Key, Id, Ok);
                   if not Ok then
                      Status := Capacity_Unavailable;
                      return;
                   end if;
-                  Pool.Ctrl.Await_Grant (Id);      --  FIFO block until granted
-                  RR := Pool.Ctrl.Grant_Of (Id);
-                  Pool.Ctrl.End_Wait (Id);
-                  --  Loop to service the granted reservation (never a Wait).
+
+                  --  Block on the FIFO grant barrier in bounded real-time slices,
+                  --  re-checking cancellation and the deadline between slices so a
+                  --  blocked checkout honours both (not only before it blocks).
+                  --  The injected clock still governs idle-expiry / max-age; the
+                  --  blocked-wait bound is real time, matching the network
+                  --  backend's sliced timed waits.
+                  loop
+                     select
+                        Pool.Ctrl.Await_Grant (Id);
+                        Granted := True;
+                        exit;
+                     or
+                        delay Wait_Slice;
+                     end select;
+                     if Clocks.Cancel_Requested (Context) then
+                        Cancelled_Wait := True;
+                        exit;
+                     elsif Clocks.Deadline_Reached (Context) then
+                        exit;
+                     end if;
+                  end loop;
+
+                  if Granted then
+                     RR := Pool.Ctrl.Grant_Of (Id);
+                     Pool.Ctrl.End_Wait (Id);
+                     --  Loop to service the granted reservation (never a Wait).
+                  else
+                     --  Timed out or cancelled while blocked. Leave the FIFO
+                     --  consistent: honour a grant that raced in, else drop the
+                     --  queued waiter cleanly.
+                     Pool.Ctrl.Abandon_Wait (Id, Abandon_Grant, Raced_Grant);
+                     if Raced_Grant then
+                        RR := Abandon_Grant;   --  service the reserved slot
+                     else
+                        Status :=
+                          (if Cancelled_Wait then Cancelled else Timed_Out);
+                        return;
+                     end if;
+                  end if;
                end;
          end case;
       end loop;

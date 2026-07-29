@@ -7,6 +7,11 @@
 --  a Cancellation_Token the test can trip on demand. Both are used through the
 --  network interfaces exactly as a real backend would use a real clock and a
 --  real cancel signal.
+--
+--  A Real_Time_Clock, by contrast, reads actual monotonic wall time
+--  (Ada.Real_Time), for the few tests that must exercise a deadline elapsing in
+--  real time while a task is genuinely blocked (a blocked pool checkout).
+private with Ada.Real_Time;
 with Smtplib.Network;
 with Smtplib.Network.Clocks;
 
@@ -58,6 +63,26 @@ package Manual_Clocks is
    --  @param Token The token, tripped in place.
    procedure Request_Cancel (Token : in out Manual_Token);
 
+   ---------------------------------------------------------------------------
+   --  Real-time clock
+   ---------------------------------------------------------------------------
+
+   --  A monotonic clock reading actual elapsed wall time from its creation,
+   --  used to drive a real (bounded) deadline for a genuinely blocked wait.
+   type Real_Time_Clock is new Clk.Monotonic_Clock with private;
+
+   --  A fresh real-time clock reading Epoch now (its readings grow with real
+   --  elapsed time thereafter).
+   --  @return The new clock.
+   function Create_Real_Time return Real_Time_Clock;
+
+   --  The current reading: the real time elapsed since creation, as an instant
+   --  offset from Epoch.
+   --  @param Clock The clock to read.
+   --  @return The instant now.
+   overriding function Now
+     (Clock : Real_Time_Clock) return Net.Monotonic_Instant;
+
 private
 
    type Manual_Clock is new Clk.Monotonic_Clock with record
@@ -66,6 +91,10 @@ private
 
    type Manual_Token is new Clk.Cancellation_Token with record
       Cancelled : Boolean := False;
+   end record;
+
+   type Real_Time_Clock is new Clk.Monotonic_Clock with record
+      Start : Ada.Real_Time.Time := Ada.Real_Time.Clock;
    end record;
 
    overriding function Now

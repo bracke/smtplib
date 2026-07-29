@@ -157,9 +157,14 @@ package Smtplib.Pools is
    --  unexpired idle session with a matching key when one exists; otherwise opens
    --  a fresh session (outside the protected object) if capacity allows; if the
    --  key or the pool is at capacity, blocks in FIFO order until a session
-   --  returns, cancellation is requested, or the pool shuts down. An already
-   --  expired deadline or a tripped cancellation token returns immediately
-   --  without opening anything.
+   --  returns, the deadline elapses, cancellation is requested, or the pool shuts
+   --  down. The deadline and cancellation are honoured both BEFORE blocking (an
+   --  already-expired deadline or tripped token returns immediately without
+   --  opening anything) AND WHILE blocked: a queued waiter waits on the grant
+   --  barrier in bounded real-time slices, re-checking the deadline and token
+   --  between slices, and returns Timed_Out or Cancelled -- cleanly removing
+   --  itself from the FIFO queue -- if either fires first. The injected clock
+   --  governs idle-expiry / max-age; the blocked-wait bound uses real time.
    --  @param Pool The pool.
    --  @param Config The client configuration (its key selects the class; a fresh
    --     open uses its session config and backends).
@@ -336,6 +341,14 @@ private
 
       --  Free a waiter id after its grant has been consumed.
       procedure End_Wait (Id : Waiter_Id);
+
+      --  Abandon a waiter that timed out or was cancelled while blocked. If a
+      --  grant landed concurrently (Was_Granted True) it is returned so the
+      --  caller honours it (a slot is already reserved); otherwise the waiter is
+      --  removed cleanly from the FIFO queue so it neither leaks a queue slot nor
+      --  later steals a grant. Either way the waiter id is freed.
+      procedure Abandon_Wait
+        (Id : Waiter_Id; Grant : out Reserve_Result; Was_Granted : out Boolean);
 
       --  The FIFO grant barrier: releases one waiter once it has been granted.
       entry Await_Grant (Waiter_Id);

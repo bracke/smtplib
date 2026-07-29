@@ -427,6 +427,123 @@ package body Pool_Tests is
    end Test_Fifo_Waiter_Order;
 
    ---------------------------------------------------------------------------
+   --  POOL-DEADLINE-001 (POOL-002): a blocked checkout carrying a short deadline
+   --  wakes ITSELF and returns Timed_Out while blocked (nobody returns the slot),
+   --  and leaves the FIFO queue consistent so a later checkout still works. The
+   --  ~50ms wait is real time -- the timeout is the behaviour under test.
+   ---------------------------------------------------------------------------
+
+   procedure Test_Blocked_Deadline (T : in out Fixture) is
+      pragma Unreferenced (T);
+      P    : aliased Pl.Session_Pool;
+      Cl   : aliased MC.Manual_Clock := MC.Create;
+      RTC  : aliased MC.Real_Time_Clock := MC.Create_Real_Time;
+      C1   : aliased SS.Scripted_Connection;
+      Rslv : aliased Fixed_Resolver;
+      Cnr  : aliased Seq_Connector;
+      Ctx0 : constant Clk.Operation_Context := Clk.Make_Context;
+      L0, L1   : Pl.Session_Lease;
+      St0, St1 : Pl.Checkout_Status;
+   begin
+      SS.Open (C1, Plain_Script);
+      Cnr.Refs (1) := TD.As_Reference (C1'Access);
+      Pl.Configure (P, Cl'Unchecked_Access, Total_Cap => 1, Per_Key_Cap => 1);
+      declare
+         Conf : constant Cfg.Client_Configuration :=
+           Pool_Config ("a.example", Rslv'Access, Cnr'Access);
+         --  A real-time clock + a 50ms deadline: it elapses in real time while
+         --  the checkout is genuinely blocked on the grant barrier.
+         Ctx_DL : constant Clk.Operation_Context :=
+           Clk.Make_Context
+             (Clock   => RTC'Access,
+              Timeout => Clk.Deadline_After (RTC, 0.05));
+      begin
+         Pl.Checkout (P, Conf, Ctx0, L0, St0);
+         Assert (St0 = Pl.Checked_Out, "hold the single session");
+
+         --  Blocks (slot held), then times out ITSELF once the deadline elapses.
+         Pl.Checkout (P, Conf, Ctx_DL, L1, St1);
+         Assert (St1 = Pl.Timed_Out,
+                 "POOL-002: a blocked checkout honours its deadline while blocked");
+         Assert (not Pl.Is_Valid (L1), "a timed-out checkout yields no lease");
+         Assert (Pl.Waiter_Count (P) = 0,
+                 "the timed-out waiter left the FIFO queue clean");
+
+         --  Queue consistent: returning the slot, a fresh checkout still works.
+         Pl.Checkin (P, L0);
+         Pl.Checkout (P, Conf, Ctx0, L1, St1);
+         Assert (St1 = Pl.Checked_Out,
+                 "a subsequent checkout still succeeds after a timed-out waiter");
+         Pl.Checkin (P, L1);
+      end;
+      Pl.Shutdown (P);
+   end Test_Blocked_Deadline;
+
+   ---------------------------------------------------------------------------
+   --  POOL-CANCEL-001 (POOL-002): a blocked checkout observes a cancellation
+   --  token tripped WHILE it is blocked and returns Cancelled, leaving the FIFO
+   --  queue consistent so a later checkout still works.
+   ---------------------------------------------------------------------------
+
+   procedure Test_Blocked_Cancellation (T : in out Fixture) is
+      pragma Unreferenced (T);
+      P    : aliased Pl.Session_Pool;
+      Cl   : aliased MC.Manual_Clock := MC.Create;
+      Tok  : aliased MC.Manual_Token := MC.Create_Token;
+      C1   : aliased SS.Scripted_Connection;
+      Rslv : aliased Fixed_Resolver;
+      Cnr  : aliased Seq_Connector;
+      Ctx0 : constant Clk.Operation_Context := Clk.Make_Context;
+      L0   : Pl.Session_Lease;
+      St0  : Pl.Checkout_Status;
+   begin
+      SS.Open (C1, Plain_Script);
+      Cnr.Refs (1) := TD.As_Reference (C1'Access);
+      Pl.Configure (P, Cl'Unchecked_Access, Total_Cap => 1, Per_Key_Cap => 1);
+      declare
+         Conf  : aliased constant Cfg.Client_Configuration :=
+           Pool_Config ("a.example", Rslv'Access, Cnr'Access);
+         Ctx_C : aliased constant Clk.Operation_Context :=
+           Clk.Make_Context (Cancel => Tok'Access);
+         Order : aliased Order_Counter;
+         Ready : aliased Event;
+         Res_W : aliased Task_Result;
+      begin
+         Pl.Checkout (P, Conf, Ctx0, L0, St0);
+         Assert (St0 = Pl.Checked_Out, "hold the single session");
+
+         declare
+            W : Checkout_Task
+              (P'Access, Conf'Access, Ctx_C'Access, Order'Access,
+               null, Ready'Access, null, Res_W'Access);
+            pragma Unreferenced (W);
+         begin
+            Pl.Await_Waiters (P, 1);
+            Assert (Pl.Waiter_Count (P) = 1, "the checkout is blocked waiting");
+            MC.Request_Cancel (Tok);   --  trip cancellation while it is blocked
+            Ready.Wait;                --  it observes cancel and returns
+            Assert (Res_W.Status = Pl.Cancelled,
+                    "POOL-002: a blocked checkout honours cancellation while blocked");
+         end;
+         Assert (Pl.Waiter_Count (P) = 0,
+                 "the cancelled waiter left the FIFO queue clean");
+
+         --  Queue consistent: a subsequent checkout still succeeds.
+         Pl.Checkin (P, L0);
+         declare
+            L1  : Pl.Session_Lease;
+            St1 : Pl.Checkout_Status;
+         begin
+            Pl.Checkout (P, Conf, Ctx0, L1, St1);
+            Assert (St1 = Pl.Checked_Out,
+                    "a subsequent checkout still succeeds after a cancelled waiter");
+            Pl.Checkin (P, L1);
+         end;
+      end;
+      Pl.Shutdown (P);
+   end Test_Blocked_Cancellation;
+
+   ---------------------------------------------------------------------------
    --  POOL-002 (exclusive): two concurrent checkouts get DIFFERENT sessions.
    ---------------------------------------------------------------------------
 
@@ -697,6 +814,12 @@ package body Pool_Tests is
       Suite.Add_Test
         (Caller.Create ("POOL-CAP: FIFO waiter order",
          Test_Fifo_Waiter_Order'Access));
+      Suite.Add_Test
+        (Caller.Create ("POOL-DEADLINE-001: blocked checkout honours its deadline",
+         Test_Blocked_Deadline'Access));
+      Suite.Add_Test
+        (Caller.Create ("POOL-CANCEL-001: blocked checkout honours cancellation",
+         Test_Blocked_Cancellation'Access));
       Suite.Add_Test
         (Caller.Create ("POOL-002: exclusive concurrent leases differ",
          Test_Exclusive_Leases'Access));

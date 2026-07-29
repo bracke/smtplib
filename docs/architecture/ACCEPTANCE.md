@@ -22,11 +22,11 @@ closed, and `Configuration.Finalize` rejects any TLS-required setup that relies
 on it. Everything else — the full address/envelope, header, MIME, serialization,
 spooling, network, SASL, session, transaction, configuration, submission,
 pooling, async, and diagnostics stack — is implemented, tested, documented, and
-linked to invariants. One further property (async / pool blocked-checkout
-deadline) is **bounded** and is listed plainly under
-[Known limitations](#known-limitations-not-passing), not marked as passing.
+linked to invariants. The single item that keeps V1 from being *unconditionally*
+feature-complete is the concrete TLS backend (see
+[Known limitations](#known-limitations-not-passing)).
 
-Totals at this revision: **417 AUnit tests green**; GNATprove **515 checks
+Totals at this revision: **420 AUnit tests green**; GNATprove **515 checks
 proved, 0 unproved, 0 justified** at `--level=2`.
 
 ## Legend
@@ -100,7 +100,7 @@ proved, 0 unproved, 0 justified** at `--level=2`.
 | CFG-001 | enforced | secure defaults, contradictions rejected at finalize | CFG-001..006, CFG-008..017, CFG-019 | — |
 | CFG-002 | enforced | each unsafe choice named, surfaced through results | UNSAFE-001/002, CFG-007/018; *int:* SUBMIT-004 | — |
 | POOL-001 | enforced | only verified-reusable sessions pooled | POOL-001, POOL-EXP, POOL-KEY | — |
-| POOL-002 | enforced | leased session belongs to exactly one owner | POOL-002, POOL-CAP, POOL-SHUT | — |
+| POOL-002 | enforced | leased session belongs to exactly one owner; blocked checkout honours deadline + cancellation | POOL-002, POOL-CAP, POOL-SHUT, POOL-DEADLINE-001, POOL-CANCEL-001 | — |
 | ASYNC-001 | enforced | async delegates to the synchronous engine | ASYNC-001 | — |
 | ASYNC-002 | enforced | every handle reaches a terminal state | ASYNC-002 | — |
 | ASYNC-003 | enforced | async queue + registry are bounded | ASYNC-003 | — |
@@ -160,7 +160,7 @@ it. All are implemented and tested **except** as noted under
 | Item | Invariants | Evidence | Status |
 |------|-----------|----------|--------|
 | phase timeouts / cancellation | NET-002 | FAULT-*, NET-* | pass |
-| reuse / pooling / async | SMTP-REUSE-001, POOL-001/002, ASYNC-001/002/003 | SMTP-REUSE-*, POOL-*, ASYNC-* | pass (see async limitation) |
+| reuse / pooling / async | SMTP-REUSE-001, POOL-001/002, ASYNC-001/002/003 | SMTP-REUSE-*, POOL-*, ASYNC-* | pass |
 | partial acceptance / acceptance unknown / safe retries | TXN-003/004, SUBMIT-001/003 | RCPT-*, SUBMIT-UNKNOWN-*, RETRY-* | pass |
 | structured diagnostics / privacy filtering | DIAG-001/002 | DIAG-*, DIAG-REDACT-* | pass |
 | bounded spooling / sealing | SER-004, SPOOL-001 | SEAL-*, SPOOL-* | pass |
@@ -185,14 +185,6 @@ These are stated plainly here and in the registry / threat model. They are
    backends). This is the single item that keeps V1 from being *unconditionally*
    feature-complete.
 
-2. **Async / pool blocked-checkout deadline** (`POOL-002`). A checkout deadline
-   and cancellation are honoured *before* a task blocks (an already-expired
-   deadline or tripped token returns immediately). A task already blocked in the
-   FIFO waiter queue is released by a returning session, cancellation, or pool
-   shutdown — the deadline elapsing *while blocked* does not by itself wake the
-   waiter (an inherent limit of the protected-entry barrier). Shutdown always
-   releases blocked waiters deterministically, so no waiter is stranded.
-
 ## Release-gate status
 
 The one-command gate is `tools/check_smtplib` (Ada-only; invokes no shell/crypto
@@ -202,7 +194,7 @@ CLI — it hashes through `cryptolib`).
 |------|---------|--------|
 | required-surface + dependency-boundary + fixture-provenance + registry consistency | `check_smtplib` (default) | green |
 | golden-fixture verify | inside `--release` / `--verify-golden` | green |
-| build + run all suites + examples | `check_smtplib --release` | green (416 tests) |
+| build + run all suites + examples | `check_smtplib --release` | green (420 tests) |
 | GNATprove proof | `check_smtplib --prove` | green (515/0/0) |
 | reproducible source manifest | `check_smtplib --write-manifest` / `--verify-manifest` | deterministic |
 

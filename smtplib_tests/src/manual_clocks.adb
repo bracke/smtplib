@@ -24,4 +24,19 @@ package body Manual_Clocks is
       Token.Cancelled := True;
    end Request_Cancel;
 
+   function Create_Real_Time return Real_Time_Clock is
+   begin
+      return (Clk.Monotonic_Clock with Start => Ada.Real_Time.Clock);
+   end Create_Real_Time;
+
+   overriding function Now
+     (Clock : Real_Time_Clock) return Net.Monotonic_Instant
+   is
+      use type Ada.Real_Time.Time;
+      Elapsed : constant Duration :=
+        Ada.Real_Time.To_Duration (Ada.Real_Time.Clock - Clock.Start);
+   begin
+      return Net."+" (Net.Epoch, Elapsed);
+   end Now;
+
 end Manual_Clocks;

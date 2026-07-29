@@ -380,6 +380,28 @@ package body Smtplib.Async is
       Handle.Env.Coord.Await_Terminal (Handle.Id);
    end Wait;
 
+   procedure Wait
+     (Handle    : Submission_Handle;
+      Timeout   : Duration;
+      Completed : out Boolean) is
+   begin
+      if Handle.Env = null or else Handle.Id = 0 then
+         Completed := True;   --  a null handle is trivially "not pending"
+         return;
+      end if;
+      --  Timed entry call: complete the terminal rendezvous if it happens within
+      --  Timeout, otherwise the delay alternative fires and we report not-yet-
+      --  terminal. The deadline is honoured WHILE blocked, so a never-completing
+      --  handle still returns within the bound (never a pure unbounded barrier).
+      select
+         Handle.Env.Coord.Await_Terminal (Handle.Id);
+         Completed := True;
+      or
+         delay Timeout;
+         Completed := Is_Complete (Handle);
+      end select;
+   end Wait;
+
    function Result (Handle : Submission_Handle) return Sub.Submission_Result is
       Default : Sub.Submission_Result;
    begin

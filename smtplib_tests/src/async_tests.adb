@@ -469,6 +469,76 @@ package body Async_Tests is
    end Test_Cancel_Queued;
 
    ---------------------------------------------------------------------------
+   --  ASYNC-WAIT-001: Wait (deadline) honours its deadline WHILE blocked -- a
+   --  never-completing handle returns not-complete within the bound instead of
+   --  hanging on the terminal barrier.
+   ---------------------------------------------------------------------------
+
+   procedure Test_Wait_Timeout (T : in out Fixture) is
+      pragma Unreferenced (T);
+      Exec  : aliased Asy.Executor;
+      Rslv  : aliased Fixed_Resolver;
+      Taken : aliased Async_Tests_Event;
+      Gate  : aliased Async_Tests_Event;
+
+      --  Blocks the single worker in Connect, so the job stays Running (never
+      --  terminal) until the test releases Gate.
+      type Block_Connector is limited new Connectors.Connector with null record;
+      overriding procedure Connect
+        (This          : in out Block_Connector;
+         Target        : Net.Socket_Address;
+         Endpoint_Info : Net.Endpoint;
+         Context       : Clk.Operation_Context;
+         Conn          : out Conns.Connection_Reference;
+         Status        : out Connectors.Connect_Status);
+      overriding procedure Connect
+        (This          : in out Block_Connector;
+         Target        : Net.Socket_Address;
+         Endpoint_Info : Net.Endpoint;
+         Context       : Clk.Operation_Context;
+         Conn          : out Conns.Connection_Reference;
+         Status        : out Connectors.Connect_Status)
+      is
+         pragma Unreferenced (This, Target, Endpoint_Info, Context);
+      begin
+         Taken.Signal;
+         Gate.Wait;
+         Conn   := null;
+         Status := Connectors.Connect_Failed;
+      end Connect;
+
+      Cnr       : aliased Block_Connector;
+      H1        : Asy.Submission_Handle;
+      P1        : Ser.Serialization_Plan;
+      M1        : Asy.Owned_Message;
+      A1        : Boolean;
+      Completed : Boolean;
+   begin
+      Asy.Start (Exec, Worker_Count => 1, Max_Queue => 4);
+      declare
+         Conf : constant Cfg.Client_Configuration :=
+           Async_Config (Rslv'Access, Cnr'Access);
+      begin
+         Build_Job (P1, M1);
+         Asy.Submit_Async (Exec, Conf, Simple_Envelope, P1, M1, H1, A1);
+         Assert (A1, "job accepted");
+         Taken.Wait;   --  the worker is blocked in Connect; the job never completes
+
+         --  A short real-time deadline: Wait returns not-complete within the
+         --  bound rather than blocking forever on the terminal barrier.
+         Asy.Wait (H1, 0.05, Completed);
+         Assert (not Completed,
+                 "ASYNC: Wait returns not-complete when its deadline elapses");
+         Assert (not Asy.Is_Complete (H1), "the handle is still non-terminal");
+
+         Gate.Signal;   --  release the worker; the job drains
+      end;
+      Asy.Shutdown (Exec);
+      Assert (Asy.Is_Complete (H1),
+              "ASYNC-002: the handle is terminal after shutdown");
+   end Test_Wait_Timeout;
+
+   ---------------------------------------------------------------------------
    --  ASYNC-003: a full queue reports bounded backpressure.
    ---------------------------------------------------------------------------
 
@@ -677,6 +747,9 @@ package body Async_Tests is
       Suite.Add_Test
         (Caller.Create ("ASYNC-002: cancel a queued submission",
          Test_Cancel_Queued'Access));
+      Suite.Add_Test
+        (Caller.Create ("ASYNC-WAIT-001: Wait honours its deadline while blocked",
+         Test_Wait_Timeout'Access));
       Suite.Add_Test
         (Caller.Create ("ASYNC-003: a full queue rejects with backpressure",
          Test_Queue_Full'Access));
