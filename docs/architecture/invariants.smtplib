@@ -22,9 +22,14 @@
 #   integration-tests    Cross-crate or end-to-end tests proving it
 #                        (comma-separated; "none" if not applicable).
 #   proof                SPARK/static-analysis status: none | partial | proven.
-#   release-gate-status  planned | enforced | proven. "enforced" requires code +
-#                        a green unit test; "proven" additionally requires proof
-#                        or a durable/adapter conformance test.
+#   release-gate-status  planned | enforced | proven | deferred. "enforced"
+#                        requires code + a green unit test; "proven" additionally
+#                        requires proof or a durable/adapter conformance test.
+#                        "deferred" marks a property whose full realization is a
+#                        documented future adapter: the current code fails closed
+#                        (it never fakes the property) and a unit test proves the
+#                        fail-closed behaviour, but the property itself is not yet
+#                        provided in this build.
 #   security-relevance   none | low | medium | high -- whether a violation has a
 #                        direct security impact (TLS, auth, injection, ...).
 #
@@ -723,4 +728,15 @@ unit-tests: DIAG-002, DIAG-REDACT-001, DIAG-REDACT-002, DIAG-REDACT-003
 integration-tests: none
 proof: none
 release-gate-status: enforced
+security-relevance: high
+
+id: TLS-BACKEND-001
+title: The default TLS backend fails closed and never fakes TLS
+statement: The default TLS backend (Smtplib.Backends.Default_Tls.Unavailable_Tls_Backend) does not perform TLS. It performs no cryptography, opens no secure channel, and writes no octet: its Establish always leaves the secured connection null and reports Handshake_No_Backend (surfaced as the structured error smtplib.tls.no-backend-available, TLS domain, TLS phase, kind Unavailable), never pretending a handshake succeeded. Its capability query honestly reports every TLS property unsupported (equal to No_Capabilities), so Configuration.Finalize's backend-honesty check (Tls_Backend_Cannot_Verify) rejects any STARTTLS or implicit-TLS configuration that relies only on this backend, and an application can never proceed to send credentials or mail believing TLS is active when it is not. A live TLS backend is a documented future adapter -- a separate Tls_Backend provider injected via Configuration.Make_Runtime -- exactly as the stack isolates the host/network and crypto/random backends; until one is supplied, implicit-TLS and STARTTLS submission cannot complete and SCRAM-SHA-256-PLUS live channel binding awaits it.
+packages: Smtplib.Backends.Default_Tls, Smtplib.Tls, Smtplib.Configuration
+enforcement: construction, runtime-check
+unit-tests: TLS-BACKEND-001, TLS-BACKEND-002, TLS-BACKEND-003
+integration-tests: none
+proof: none
+release-gate-status: deferred
 security-relevance: high

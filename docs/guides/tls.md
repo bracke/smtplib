@@ -13,6 +13,21 @@ interface; a concrete backend is a caller-injected dependency (attached via
 scripted test double, so everything is exercisable with no real cryptography.
 Until you inject a real backend, TLS cannot actually be established.
 
+**V1 ships without a live TLS backend.** Real encrypted submission requires you
+to supply a `Tls_Backend`. The only backend shipped in the box,
+`Smtplib.Backends.Default_Tls.Unavailable_Tls_Backend`, is a deliberate,
+honest placeholder: it performs no cryptography, writes no octet, and its
+`Establish` always fails closed with `Handshake_No_Backend` (the structured
+error `smtplib.tls.no-backend-available`) — it never pretends a handshake
+succeeded. Its capability query reports every TLS property unsupported, so a
+STARTTLS or implicit-TLS configuration wired to only this backend is **rejected
+at `Configuration.Finalize`** with `Tls_Backend_Cannot_Verify`. You can never
+accidentally send credentials or mail believing TLS is active when it is not. A
+real TLS backend is a documented **future adapter**, isolated the same way the
+host/network and crypto/random backends are; until it lands, implicit-TLS and
+STARTTLS submission cannot complete, and SCRAM-SHA-256-PLUS's live channel
+binding (built and vector-tested) awaits it.
+
 ## Two transport modes
 
 | Mode | `Connection_Security` | Default port | Constructor |
@@ -44,8 +59,9 @@ client-certificate reference are optional.
 
 A `Tls_Backend` that cannot enforce a requested property — verification, the
 minimum version, or channel binding — **must** report a non-`Handshake_Ok`
-status (`Handshake_Verification_Failed`, `Handshake_Unsupported`, or
-`Handshake_Failed`) and leave the secured connection null. The orchestration
+status (`Handshake_Verification_Failed`, `Handshake_Unsupported`,
+`Handshake_No_Backend`, or `Handshake_Failed`) and leave the secured connection
+null. The orchestration
 treats every non-`Handshake_Ok` status as a **fail-closed** error and never
 proceeds unverified. `Configuration.Finalize` additionally checks, up front,
 that the declared backend capabilities actually satisfy the requested security

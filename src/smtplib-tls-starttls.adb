@@ -69,6 +69,11 @@ package body Smtplib.Tls.Starttls is
             return Tls_Error
               (Errors.Not_Supported, "smtplib.tls.property-unenforceable",
                "backend could not enforce a requested security property");
+         when Handshake_No_Backend =>
+            return Tls_Error
+              (Errors.Unavailable, "smtplib.tls.no-backend-available",
+               "no concrete TLS backend is available in this build; supply a "
+               & "TLS-provider backend");
          when others =>
             return Tls_Error
               (Errors.Unavailable, "smtplib.tls.handshake-failed");

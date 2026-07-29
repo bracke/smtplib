@@ -11,7 +11,11 @@ exceptions.
 ## Whole-stack context
 
 `smtplib` is one library in a larger Ada stack, not a standalone product. It is
-feature-complete for its V1 scope but its public release is deferred until the
+feature-complete for its V1 scope **except the concrete TLS backend, which is a
+documented deferred seam**: the stack has no TLS library yet, so V1 ships with no
+live TLS backend — the bundled default fails closed and configuration validation
+rejects any TLS-required setup that relies on it (see
+[the TLS guide](docs/guides/tls.md)). Its public release is deferred until the
 rest of the stack it belongs to is in place. Treat the API as stable-in-intent
 but pre-1.0 (`Library_Version` is `0.1.0-dev`).
 

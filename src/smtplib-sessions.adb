@@ -157,6 +157,10 @@ package body Smtplib.Sessions is
             Errors.Make
               (Errors.Not_Supported, Errors.Tls_Domain, Errors.Tls_Phase,
                "smtplib.session.tls-unsupported"),
+         when Tls.Handshake_No_Backend =>
+            Errors.Make
+              (Errors.Unavailable, Errors.Tls_Domain, Errors.Tls_Phase,
+               "smtplib.session.tls-no-backend"),
          when others =>
             Errors.Make
               (Errors.Unavailable, Errors.Tls_Domain, Errors.Tls_Phase,

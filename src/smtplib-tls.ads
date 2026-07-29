@@ -279,6 +279,9 @@ package Smtplib.Tls is
      (Handshake_Ok,                   --  Success: an encrypting connection ready.
       Handshake_Verification_Failed,  --  The peer failed verification.
       Handshake_Unsupported,          --  A requested property is unenforceable.
+      Handshake_No_Backend,           --  No concrete TLS backend is available in
+                                      --  this build; the default placeholder
+                                      --  backend fails closed with this status.
       Handshake_Failed);              --  The handshake failed otherwise.
 
    --  A backend that turns a plaintext connection into an encrypting one. This

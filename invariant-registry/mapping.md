@@ -7,7 +7,10 @@ which carries the full per-entry detail (statement, packages, enforcement,
 tests, proof, security relevance).
 
 **Status values:** `planned` (not yet enforced), `enforced` (code + a green unit
-test), `proven` (also covered by proof or a durable/adapter conformance test).
+test), `proven` (also covered by proof or a durable/adapter conformance test),
+`deferred` (the full property is a documented future adapter; the current code
+fails closed and a unit test proves that fail-closed behaviour, but the property
+itself is not yet provided in this build).
 
 **Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `SRC-*`, `MIME-*`, `MSG-*`, `CFG-*`,
 `SUBMIT-*`, `SMTP-*`, `NET-*`, `AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
@@ -76,3 +79,4 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | ASYNC-003 | The async queue and registry are bounded | 18 | enforced |
 | DIAG-001 | Diagnostics and progress have no protocol effect | 19 | enforced |
 | DIAG-002 | Privacy filtering runs before any sink invocation | 19 | enforced |
+| TLS-BACKEND-001 | The default TLS backend fails closed and never fakes TLS | 20 | deferred |

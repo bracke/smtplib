@@ -4,10 +4,18 @@ The release process, the release gates, and reproducibility.
 
 ## Release status
 
-`smtplib` is **feature-complete for its V1 scope** but its public release is
-**deferred**: it is one library in a larger Ada stack and ships when that stack
-does. `Library_Version` is `0.1.0-dev`. This section describes the discipline
-the release will follow, not a shipped tag.
+`smtplib` is **feature-complete for its V1 scope, except the concrete TLS
+backend, which is a documented deferred seam** (registry entry
+[`TLS-BACKEND-001`](../architecture/invariants.smtplib), status `deferred`). The
+stack has no TLS library yet, so **V1 ships without a live TLS backend**: the
+bundled default (`Smtplib.Backends.Default_Tls`) does not perform TLS — it fails
+closed, and `Configuration.Finalize` rejects any TLS-required setup that relies
+on it. Real encrypted submission requires supplying a concrete `Tls_Backend`, a
+future adapter. Everything else — the full protocol, message, auth,
+configuration, pooling, and diagnostics stack — is complete and tested. Its
+public release is otherwise **deferred**: it is one library in a larger Ada stack
+and ships when that stack does. `Library_Version` is `0.1.0-dev`. This section
+describes the discipline the release will follow, not a shipped tag.
 
 ## Release process
 

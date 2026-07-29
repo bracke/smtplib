@@ -8,6 +8,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 20: the default TLS backend as an honest, deferred seam. The stack has
+  no TLS library, so `Smtplib.Backends.Default_Tls.Unavailable_Tls_Backend` is a
+  deliberate placeholder, not a TLS implementation: it performs no cryptography,
+  opens no channel, and writes no octet. Its `Establish` always fails closed with
+  the new `Handshake_No_Backend` status (surfaced as the structured error
+  `smtplib.tls.no-backend-available`, TLS domain / TLS phase / kind Unavailable),
+  never pretending a handshake succeeded, and its capability query honestly
+  reports every TLS property unsupported. Because that report is honest,
+  `Configuration.Finalize`'s backend-honesty check rejects any STARTTLS or
+  implicit-TLS configuration that relies only on this backend
+  (`Tls_Backend_Cannot_Verify`), so an application can never send credentials or
+  mail believing TLS is active when it is not. A live TLS backend is a documented
+  **future adapter** — a separate `Tls_Backend` provider injected via
+  `Configuration.Make_Runtime`, isolated the same way the host/network and
+  crypto/random backends are; until it lands, implicit-TLS and STARTTLS
+  submission cannot complete and SCRAM-SHA-256-PLUS's live channel binding (built
+  and vector-tested in Phase 14) awaits it. Everything else — the full protocol,
+  message, MIME, serialization, session, transaction, auth, configuration,
+  pooling, and diagnostics stack — is complete and tested against scripted
+  doubles. Registry entry `TLS-BACKEND-001` records this with the new `deferred`
+  status: "the default TLS backend does not perform TLS; it fails closed, and
+  config validation rejects TLS-required setups that rely on it." 3 new AUnit
+  tests (`TLS-BACKEND-001..003`) prove the fail-closed `Establish` (writes
+  nothing), the unsupported capability report, and the finalize-time rejection.
+
 - Phase 19: diagnostics + progress wiring, the required examples, and the full
   documentation set. `Smtplib.Reporting` -- the emission channel that finally
   wires the Phase-1 diagnostic value types and redaction filter to caller sinks.

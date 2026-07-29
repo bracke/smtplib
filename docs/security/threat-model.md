@@ -115,6 +115,19 @@ submission transfers explicitly, with no aliasing of caller-stack data
 
 ## Residual risks (stated honestly)
 
+- **V1 ships without a live TLS backend.** The stack has no TLS library yet, so
+  the only backend in the box (`Smtplib.Backends.Default_Tls`) does **not**
+  perform TLS: it fails closed with `Handshake_No_Backend`
+  (`smtplib.tls.no-backend-available`), writes nothing, and reports every TLS
+  property unsupported. Because of that honest capability report,
+  `Configuration.Finalize` **rejects** any STARTTLS or implicit-TLS setup that
+  relies only on this backend (`Tls_Backend_Cannot_Verify`) — an application can
+  never send credentials or mail believing TLS is active when it is not. Real
+  encrypted submission requires **supplying a concrete `Tls_Backend`**, a
+  documented future adapter (see the [TLS guide](../guides/tls.md)). Until then,
+  the TLS-001/002/003 protections are exercised only against the scripted test
+  double, and no plaintext-fallback risk arises because no TLS session starts at
+  all.
 - **Copies outside our control cannot be erased.** `smtplib` wipes the secret
   storage it owns, but it **cannot guarantee erasure of every copy** the Ada
   runtime, the operating system (swap, core dumps, scheduler buffers), or an
