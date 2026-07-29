@@ -647,3 +647,58 @@ integration-tests: SUBMIT-004
 proof: none
 release-gate-status: enforced
 security-relevance: high
+
+id: POOL-001
+title: Only verified-reusable sessions are pooled
+statement: A connection pool idles a session for reuse only when the Phase-15 reuse classification reports it Reusable. A returned session that is desynchronized, Must_Reconnect, closed, or expired (idle longer than the configured maximum idle span, or older than the configured maximum age, measured against an injected monotonic clock) is closed and its slot freed, never re-entered into the idle set. The idle-expiry and max-age checks are evaluated deterministically against the injected clock. The pool key that decides whether two checkouts may share a session captures every security- and protocol-relevant connection property (host, port, connection security, EHLO identity, TLS server name, TLS verification posture and minimum version, STARTTLS policy, proxy identity, automatic-authentication flag) and never contains a secret.
+packages: Smtplib.Pools
+enforcement: construction, contract
+unit-tests: POOL-001, POOL-EXP, POOL-KEY
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: POOL-002
+title: A leased session belongs to exactly one owner
+statement: A pooled session is handed to at most one lease at a time. Two concurrent checkouts either receive different sessions or one waits; the pool never hands the same session to two tasks, and a task never operates on another task's leased session. Checkout has a deadline and a cancellation check, blocks in fair FIFO order when at capacity (bounded total and per key), and shutdown is deterministic: it closes every idle session, refuses new checkouts, releases blocked waiters, and waits on a protected barrier for outstanding leases to return -- no leaked session, no unsafe task abort. All pool tasking is confined to the protected control object; the session store is opened and closed outside the lock by the slot's single owner.
+packages: Smtplib.Pools
+enforcement: type-system, construction
+unit-tests: POOL-002, POOL-CAP, POOL-SHUT
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: ASYNC-001
+title: Asynchronous submission delegates to the synchronous engine
+statement: The asynchronous executor is a wrapper over the synchronous submission engine, not a second SMTP engine. Each owned worker task runs the existing Submission.Submit and adds no new protocol, transaction, or transport logic. A submission is enqueued as a self-contained, caller-detached unit: a heap-owned sealed message (a repeatable byte source that owns its bytes) whose ownership transfers to the executor, plus an explicit envelope and the immutable configuration -- so a worker never holds unchecked access to a caller-stack object.
+packages: Smtplib.Async
+enforcement: construction, review
+unit-tests: ASYNC-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: ASYNC-002
+title: Every async handle reaches a terminal state
+statement: Every submission handle reaches a terminal state (Succeeded, Failed, or Cancelled) under success, a submission failure, cancellation of a queued or in-flight job, executor shutdown, and a worker-side exception. A worker exception is contained at the boundary and becomes a Failed handle; it never kills the worker or the executor, which keeps processing later jobs. Shutdown is deterministic: it stops accepting, drives every queued job terminal, lets in-flight jobs finish or cancels them per policy, joins all worker tasks on a protected barrier (never an unsafe abort), and leaves no orphaned handle and no leaked sealed message.
+packages: Smtplib.Async
+enforcement: construction, contract
+unit-tests: ASYNC-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: ASYNC-003
+title: The async queue and registry are bounded
+statement: The asynchronous submission queue and the handle registry are fixed-capacity. Submit_Async reports bounded backpressure (accepted false, the caller retains ownership of its message) rather than growing when the pending queue or the registry is full. No input-driven path in the executor grows without bound.
+packages: Smtplib.Async
+enforcement: type-system, construction
+unit-tests: ASYNC-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium

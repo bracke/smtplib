@@ -69,3 +69,8 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | SUBMIT-004 | The submission attempt history is complete | 17 | enforced |
 | CFG-001 | Configuration finalization enforces secure defaults and rejects contradictions | 17 | enforced |
 | CFG-002 | Unsafe choices remain traceable through configuration and submission results | 17 | enforced |
+| POOL-001 | Only verified-reusable sessions are pooled | 18 | enforced |
+| POOL-002 | A leased session belongs to exactly one owner | 18 | enforced |
+| ASYNC-001 | Asynchronous submission delegates to the synchronous engine | 18 | enforced |
+| ASYNC-002 | Every async handle reaches a terminal state | 18 | enforced |
+| ASYNC-003 | The async queue and registry are bounded | 18 | enforced |

@@ -30,6 +30,8 @@ with Auth_Tests;
 with Session_Tests;
 with Transaction_Tests;
 with Submission_Tests;
+with Pool_Tests;
+with Async_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -68,6 +70,8 @@ package body All_Suites is
       Session_Tests.Add_Tests (Result);
       Transaction_Tests.Add_Tests (Result);
       Submission_Tests.Add_Tests (Result);
+      Pool_Tests.Add_Tests (Result);
+      Async_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;

@@ -8,6 +8,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 18: connection pooling and asynchronous submission -- the only phase
+  using native Ada tasking, mirroring the sibling `jobs_runtime` pool patterns
+  (a protected control object, bounded owned worker tasks, cooperative
+  cancellation, a graceful shutdown barrier, no unsafe abort). `Smtplib.Pools` --
+  a bounded pool of reusable SMTP sessions guarded by one protected object:
+  exclusive leases (a pooled session is handed to exactly one owner at a time,
+  never two tasks; POOL-002), a non-secret pool key over every security- and
+  protocol-relevant connection property, checkout with a deadline / cancellation
+  and fair FIFO waiting when at total-or-per-key capacity, idle-expiry and
+  max-age retirement against an injected monotonic clock, and deterministic
+  shutdown (closes idle sessions, refuses new checkouts, releases waiters, waits
+  on a barrier for outstanding leases). Only verified-reusable sessions enter the
+  idle set; a returned desynchronized session is closed, never re-idled
+  (POOL-001). Sessions are opened and closed outside the protected object.
+  `Smtplib.Async` -- a bounded executor of owned worker tasks that wraps the
+  synchronous `Submission.Submit` (no second engine; ASYNC-001). `Submit_Async`
+  takes a caller-detached, heap-owned `Spooling.Sealed_Message` (ownership
+  transfers; no aliasing of caller-stack data) plus an explicit envelope and the
+  configuration, and returns a handle with `Status` / `Is_Complete` / `Wait` /
+  `Result` / `Cancel` / `Release`. Every handle reaches a terminal state under
+  success, failure, cancellation, shutdown, and a contained worker-side exception
+  (ASYNC-002); the submission queue and handle registry are bounded, reporting
+  backpressure rather than growing (ASYNC-003). Invariants POOL-001, POOL-002,
+  ASYNC-001, ASYNC-002, ASYNC-003 registered and enforced; 16 new AUnit tests
+  (`POOL-*`, `ASYNC-*`) drive concurrency with explicit protected synchronization
+  and a manual clock -- never sleeps.
 - Phase 17: configuration, submission, retry policy, unsafe API, and the default
   random backend. `Smtplib.Configuration` -- the one canonical immutable
   `Client_Configuration` composed through a validated builder (endpoint, TLS +
