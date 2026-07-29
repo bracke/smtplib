@@ -353,10 +353,10 @@ security-relevance: low
 
 id: TXN-005
 title: BINARYMIME requires CHUNKING and BDAT
-statement: An entity's content-transfer-encoding maps deterministically to a body transport requirement: 7bit, quoted-printable, and base64 are seven-bit-safe; 8bit requires 8BITMIME; binary requires BINARYMIME, which is inseparable from CHUNKING and BDAT. A tree's overall requirement is the maximum over its entities. Transport_Requirement reports Seven_Bit, Eight_Bit, or Binary accordingly, and Requires_Binarymime, Requires_Chunking, and Requires_Bdat all report the same Binary condition, so a binary part can never be planned without the CHUNKING/BDAT framing it depends on. (Seed: the live-session enforcement lands with the transaction engine.)
-packages: Smtplib.Mime
+statement: An entity's content-transfer-encoding maps deterministically to a body transport requirement: 7bit, quoted-printable, and base64 are seven-bit-safe; 8bit requires 8BITMIME; binary requires BINARYMIME, which is inseparable from CHUNKING and BDAT. A tree's overall requirement is the maximum over its entities. Transport_Requirement reports Seven_Bit, Eight_Bit, or Binary accordingly, and Requires_Binarymime, Requires_Chunking, and Requires_Bdat all report the same Binary condition, so a binary part can never be planned without the CHUNKING/BDAT framing it depends on. The transaction engine's preparation honours this: a plan requiring BINARYMIME is prepared for BDAT framing only when both BINARYMIME and CHUNKING are advertised, and is otherwise refused, so a binary body is never sent as DATA.
+packages: Smtplib.Mime, Smtplib.Transactions
 enforcement: construction, contract
-unit-tests: MIME-XPORT-001
+unit-tests: MIME-XPORT-001, SMTP-PREP-003
 integration-tests: none
 proof: none
 release-gate-status: enforced
@@ -537,3 +537,58 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: high
+
+id: SMTP-002
+title: Pipelined replies map to the ordered command ledger deterministically
+statement: When PIPELINING is advertised the transaction engine batches MAIL FROM and RCPT TO commands (never STARTTLS, authentication, DATA, or BDAT), bounded by the pipelined command count and byte limits, and maintains an explicit ordered command ledger. Replies are read one per ledger entry and mapped back to the entries positionally in issue order, so reply k settles ledger entry k -- the mapping never depends on reply text. Partial reply processing preserves every earlier outcome: if the peer stops replying mid-batch, the already-settled outcomes stand, the entry whose reply could not be obtained is marked unknown, and every later entry is not-attempted; no earlier outcome is erased or reordered.
+packages: Smtplib.Transactions
+enforcement: construction, contract
+unit-tests: SMTP-PIPE-001, SMTP-PIPE-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: TXN-001
+title: Content is sent only per the recipient policy
+statement: Message content (DATA or BDAT) is issued only when the recipient policy is satisfied. Under Send_To_Accepted (the default) content proceeds when at least one recipient was accepted; under Require_All any temporarily or permanently rejected recipient aborts the transaction before any content, and a safe RSET returns the session to ready. In either case the sender rejection or a fully rejected recipient set yields no content. The decision is taken from the per-recipient results, never from a collapsed Boolean.
+packages: Smtplib.Transactions
+enforcement: construction, contract
+unit-tests: RCPT-002, RCPT-003, RCPT-004
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: TXN-002
+title: No accepted recipient means no content
+statement: When no recipient is accepted the transaction opens no content source and issues neither DATA nor BDAT: not a single content octet reaches the wire. The engine classifies the delivery as definitely not accepted and, when the session is synchronized, issues RSET to return it to a ready state. Content transmission is structurally gated on a non-zero accepted-recipient count.
+packages: Smtplib.Transactions
+enforcement: construction, contract
+unit-tests: RCPT-004, RCPT-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: TXN-003
+title: Per-recipient and overall outcomes are never erased or collapsed
+statement: The transaction produces exactly one result per envelope recipient, in envelope order, keyed by the recipient's stable identifier, each carrying an Accepted / Temp_Rejected / Perm_Rejected / Not_Attempted / Unknown disposition and the reply code and enhanced status returned. Partial success is never collapsed into a single Boolean, and once a recipient outcome or the overall delivery confidence is recorded it is never erased or overwritten by a later step.
+packages: Smtplib.Transactions
+enforcement: construction, contract
+unit-tests: RCPT-002, RCPT-003, SMTP-PIPE-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: TXN-004
+title: An unknown acceptance stays unknown
+statement: Delivery confidence is tracked independently from the recipient results and keyed on the terminator boundary. A failure, cancellation, or timeout before the DATA "CRLF.CRLF" terminator (or the final BDAT LAST payload) is fully written is definitely Not_Accepted: the server never committed, so the message is safe to retry. A failure after the terminator is fully written but before a positive final reply is Unknown -- the message may have been accepted -- and this Unknown is NEVER upgraded to Accepted nor downgraded to Not_Accepted. Only a complete positive final reply is Accepted; a complete negative final reply is a definite rejection (transient or permanent by class). An Unknown outcome forces the session to reconnect rather than be silently reused for a retry.
+packages: Smtplib.Transactions
+enforcement: construction, contract
+unit-tests: SUBMIT-UNKNOWN-001, SUBMIT-UNKNOWN-002, SMTP-DATA-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium

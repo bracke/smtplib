@@ -128,6 +128,7 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-tls-starttls.ads");
       Need_File ("src/smtplib-proxies.ads");
       Need_File ("src/smtplib-sessions.ads");
+      Need_File ("src/smtplib-transactions.ads");
 
       --  The foundational invariants must be registered.
       Need_File ("docs/architecture/invariants.smtplib");

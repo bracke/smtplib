@@ -28,6 +28,7 @@ with Tls_Tests;
 with Proxy_Tests;
 with Auth_Tests;
 with Session_Tests;
+with Transaction_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -64,6 +65,7 @@ package body All_Suites is
       Proxy_Tests.Add_Tests (Result);
       Auth_Tests.Add_Tests (Result);
       Session_Tests.Add_Tests (Result);
+      Transaction_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;

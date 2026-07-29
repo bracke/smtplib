@@ -59,3 +59,8 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | AUTH-003 | Authentication mechanisms cannot access network directly | 14 | enforced |
 | SMTP-OPEN-001 | Automatic authentication happens only after the final post-TLS EHLO | 15 | enforced |
 | SMTP-REUSE-001 | A desynchronized or uncertain session is never classified reusable | 15 | enforced |
+| SMTP-002 | Pipelined replies map to the ordered command ledger deterministically | 16 | enforced |
+| TXN-001 | Content is sent only per the recipient policy | 16 | enforced |
+| TXN-002 | No accepted recipient means no content | 16 | enforced |
+| TXN-003 | Per-recipient and overall outcomes are never erased or collapsed | 16 | enforced |
+| TXN-004 | An unknown acceptance stays unknown | 16 | enforced |

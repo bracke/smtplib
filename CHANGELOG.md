@@ -8,6 +8,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 16: SMTP transaction engine. `Smtplib.Transactions` -- the
+  message-transfer half of SMTP over an open, ready session, split into a pure
+  preparation pass and a session-driving execution. `Prepare` deterministically
+  computes, against one capability generation, one immutable envelope, one
+  serialization plan, and one policy -- issuing NO SMTP command and opening NO
+  content source -- the SMTPUTF8 / 8BITMIME / BINARYMIME(+CHUNKING => BDAT)
+  needs, the DSN parameters, REQUIRETLS, the SIZE announcement (rejected when it
+  exceeds an advertised SIZE limit), DATA vs BDAT, retry eligibility, whether
+  PIPELINING is available, and the typed per-recipient parameter plan; the
+  prepared transaction is bound to the capability generation, so a later STARTTLS
+  invalidates it and `Execute` rejects it before any wire write. MAIL FROM and
+  RCPT TO parameters are typed only (SIZE, BODY, SMTPUTF8, RET/ENVID, NOTIFY/
+  ORCPT, REQUIRETLS, and centrally validated typed extension parameters) -- never
+  raw caller strings. `Execute` batches MAIL + RCPT under PIPELINING within the
+  pipelined command/byte limits and maps replies back to an ordered command
+  ledger positionally and deterministically (SMTP-002), preserving every earlier
+  outcome when the peer stops replying mid-batch. It produces one result per
+  recipient in envelope order (Accepted / Temp_Rejected / Perm_Rejected /
+  Not_Attempted / Unknown, with reply code and enhanced status), never a Boolean
+  (TXN-003), sends content only per the recipient policy (Send_To_Accepted or
+  Require_All) and never when no recipient was accepted (TXN-001, TXN-002), and
+  drives the Phase-6 DATA transformer (dot-stuffing + `CRLF.CRLF`) and BDAT
+  chunk framing (`BDAT n LAST`). Delivery confidence is tracked independently on
+  the terminator boundary (TXN-004): a failure before the terminator is fully
+  written is definitely Not_Accepted (retry-safe), a failure after it but before
+  a positive final reply is Unknown -- never upgraded to Accepted nor downgraded
+  to Not_Accepted -- and a complete positive final reply is Accepted. Invariants
+  SMTP-002, TXN-001, TXN-002, TXN-003, and TXN-004 registered (TXN-005 now also
+  enforced by the engine's preparation); test IDs `SMTP-PREP-*`, `SMTP-PIPE-*`,
+  `RCPT-*`, `SMTP-DATA-*`, `BDAT-*`, and `SUBMIT-UNKNOWN-*` driven through the
+  Phase-5 scripted server.
 - Phase 15: SMTP session engine. `Smtplib.Sessions` -- the exclusive-owner,
   limited `Session` value that drives the `Protocol.State_Machine` over a live
   `Network.Connection`, wiring together every earlier layer through its injected
