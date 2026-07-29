@@ -1,0 +1,22 @@
+with "config/smtplib_examples_config.gpr";
+with "smtplib.gpr";
+
+project Smtplib_Examples is
+
+   for Source_Dirs use ("src/", "config/");
+   for Object_Dir use "obj/" & Smtplib_Examples_Config.Build_Profile;
+   for Create_Missing_Dirs use "True";
+   for Exec_Dir use "bin";
+   for Main use ("hello_smtplib.adb");
+
+   package Compiler is
+      for Default_Switches ("Ada") use
+        Smtplib_Examples_Config.Ada_Compiler_Switches
+        & ("-gnat2022", "-gnatyM120", "-gnatX", "-gnata");
+   end Compiler;
+
+   package Binder is
+      for Switches ("Ada") use ("-Es");
+   end Binder;
+
+end Smtplib_Examples;

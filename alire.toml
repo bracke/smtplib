@@ -1,0 +1,17 @@
+name = "smtplib"
+description = "Production-grade Ada 2022 SMTP client and MIME message library"
+version = "0.1.0-dev"
+
+authors = ["Bent Bracke"]
+maintainers = ["Bent Bracke <bent@bracke.dk>"]
+maintainers-logins = ["bracke"]
+licenses = "MIT"
+website = "https://github.com/bracke/smtplib"
+
+tags = ["smtp", "email", "mime", "client", "esmtp"]
+
+[[depends-on]]
+gnat_native = "=15.2.1"
+
+[build-profiles]
+"*" = "development"

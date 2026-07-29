@@ -1,0 +1,45 @@
+# smtplib invariant registry -- machine-readable
+#
+# This file is the authoritative, machine-readable registry of every
+# release-critical invariant in smtplib. It is consumed by tooling and mirrored
+# for humans in ../../invariant-registry/mapping.md.
+#
+# FORMAT
+# ------
+# Lines beginning with '#' are comments. Blank lines separate entries. Each
+# entry is a block of "field: value" lines. Multi-value fields hold a
+# comma-separated list. The recognized fields, in order, are:
+#
+#   id                   Stable identifier, GROUP-NNN (e.g. SMTP-001, MIME-003,
+#                        AUTH-002, TLS-001, ADDR-004). Never reused or renumbered.
+#   title                Short human-readable name.
+#   statement            The invariant itself: what must always hold.
+#   packages             Ada packages that enforce or embody the invariant
+#                        (comma-separated).
+#   enforcement          How it is enforced: type-system | contract | runtime-
+#                        check | construction | review (comma-separated).
+#   unit-tests           AUnit test IDs / suites proving it (comma-separated).
+#   integration-tests    Cross-crate or end-to-end tests proving it
+#                        (comma-separated; "none" if not applicable).
+#   proof                SPARK/static-analysis status: none | partial | proven.
+#   release-gate-status  planned | enforced | proven. "enforced" requires code +
+#                        a green unit test; "proven" additionally requires proof
+#                        or a durable/adapter conformance test.
+#   security-relevance   none | low | medium | high -- whether a violation has a
+#                        direct security impact (TLS, auth, injection, ...).
+#
+# Invariant groups (assigned as the layers land):
+#   ADDR-*    address and envelope validity
+#   HDR-*     header typing and serialization
+#   MIME-*    MIME structure, encoding, and serialization
+#   MSG-*     message sealing, determinism, byte-stability
+#   SMTP-*    SMTP/ESMTP protocol and submission
+#   AUTH-*    authentication mechanisms
+#   TLS-*     transport security and certificate verification
+#   PROXY-*   HTTP CONNECT / SOCKS5 proxying
+#   DIAG-*    results, warnings, diagnostics, acceptance confidence
+#
+# BODY
+# ----
+# No invariants are registered yet (Phase 0). Entries land as the domain layers
+# are implemented, each with a corresponding row in the human index.

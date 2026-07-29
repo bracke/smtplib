@@ -1,0 +1,3307 @@
+IMPLEMENTATION PROMPT — SMTPLIB
+
+Project identity
+================
+
+Implement a production-grade Ada 2022 SMTP client and message-construction library named `smtplib`.
+
+The project must be delivered as one main/root Alire library crate:
+
+- Alire crate name: `smtplib`
+- Root Ada package: `Smtplib`
+- Language: Ada 2022
+- License: MIT
+- Version target: complete V1, not a minimal v0.1
+- Public API: Ada-only
+- Build system: Alire only
+- Testing framework: AUnit
+- Project automation: `project_tools`
+- Coding style: Ada Style Guide
+- Maximum source line length: 120 characters
+- Public API documentation: GNATdoc comments, including `@param` and `@return` where applicable
+
+The root crate is the only main project. Supporting tests, tools, examples, conformance runners,
+documentation builders, verification tools, package tools, and release tools must be child crates or
+subcrates inside the same repository.
+
+All project tooling of every kind must be implemented in Ada. Do not use shell scripts, Python, Make,
+Perl, Ruby, Node, PowerShell, batch scripts, or other non-Ada tooling. Implement tooling as executable
+targets and support packages in the child test/tooling crate and invoke it through Alire and
+`project_tools`.
+
+The implementation must be production-oriented, security-conscious, bounded, hostile-input-aware,
+deterministic where required, and suitable for integration into larger Ada applications.
+
+
+1. Primary architectural decision
+=================================
+
+The crate must contain two strictly separated layers:
+
+1. SMTP transport and submission
+2. Message and MIME construction and serialization
+
+The SMTP transport layer must also accept an already serialized RFC 5322 message source, allowing
+applications to bypass the higher-level message/MIME API.
+
+The SMTP engine must never depend on the mutable message builder. It consumes immutable, streaming
+message-source abstractions and declared transport requirements.
+
+The message/MIME layer must not know about live SMTP sessions or query server capabilities. It plans
+and reports message requirements. The SMTP layer decides whether the active server capabilities can
+satisfy those requirements.
+
+
+2. Scope
+========
+
+V1 must include all of the following.
+
+SMTP and ESMTP:
+
+- plain SMTP
+- explicit STARTTLS
+- implicit TLS
+- EHLO
+- optional HELO compatibility fallback
+- multiline SMTP replies
+- enhanced status codes
+- SIZE
+- 8BITMIME
+- SMTPUTF8
+- PIPELINING
+- ENHANCEDSTATUSCODES
+- STARTTLS
+- AUTH
+- DSN
+- CHUNKING
+- BINARYMIME
+- REQUIRETLS
+- DATA
+- BDAT
+- RSET
+- NOOP
+- QUIT
+- multiple recipients
+- partial recipient acceptance
+- connection reuse
+- IPv4
+- IPv6
+- phase-specific timeouts
+- cancellation
+- bounded connection racing
+- HTTP CONNECT proxy support
+- SOCKS5 proxy support
+
+Authentication:
+
+- PLAIN
+- LOGIN
+- SCRAM-SHA-256
+- SCRAM-SHA-256-PLUS where channel binding is available
+- XOAUTH2
+- OAUTHBEARER
+- CRAM-MD5 only as explicitly enabled legacy compatibility support
+
+Message and MIME:
+
+- typed standard headers
+- safe custom headers
+- UTF-8 semantic text
+- ASCII-compatible traditional header serialization
+- native UTF-8 header serialization
+- encoded words
+- MIME parameter extended encoding
+- text/plain
+- text/html
+- arbitrary validated MIME types
+- multipart/mixed
+- multipart/alternative
+- multipart/related
+- multipart/digest
+- multipart/parallel
+- extension multipart types
+- attachments
+- inline resources
+- Content-ID
+- Content-Disposition
+- Content-Language
+- base64
+- quoted-printable
+- 7bit
+- 8bit
+- binary
+- message/rfc822
+- message/global where valid
+- Bcc envelope derivation with Bcc header omission by default
+- streaming content sources
+- caller-supplied serialized messages
+- deterministic serialization planning
+- exact-size calculation where possible
+- bounded spooling
+- sealed byte-stable messages
+
+Operational features:
+
+- immutable finalized messages
+- immutable envelopes
+- immutable configurations
+- explicit result types
+- structured warnings
+- structured diagnostics
+- acceptance-confidence classification
+- safe retries
+- attempt history
+- optional bounded session pooling
+- optional asynchronous submission using native Ada tasking
+- no global mutable client, session, pool, diagnostics sink, provider, or runtime
+
+
+3. Explicit non-goals
+=====================
+
+V1 must not claim or implement the following unless separately and fully specified:
+
+- durable outbound mail queue
+- long-term retry scheduler
+- mailbox delivery confirmation
+- bounce processing
+- inbound SMTP server
+- POP3 or IMAP
+- general-purpose hostile-input MIME parser
+- S/MIME
+- OpenPGP
+- end-to-end message encryption
+- malware scanning
+- HTML sanitization
+- attachment safety analysis
+- spam-filter bypass
+- domain reputation management
+- browser-based OAuth authorization flows
+- arbitrary shell-command integration
+- arbitrary raw SMTP command injection
+- runtime plugin architecture
+- dynamic shared-library plugin loading
+- foreign-language ABI
+- C API
+- persistence of live client configuration
+- implicit MX-based mail-transfer-agent behavior in the normal submission client
+
+MX lookup may later exist as a separate delivery-agent adapter, but the configured SMTP submission
+client must connect to an explicit endpoint.
+
+
+4. Security defaults
+====================
+
+Normal constructors and convenience APIs must use secure defaults:
+
+- TLS peer verification enabled
+- TLS hostname verification enabled
+- minimum TLS version 1.2
+- system trust store by default
+- STARTTLS required for normal port-587 submission unless implicit TLS is selected
+- no plaintext fallback after failed STARTTLS
+- no authentication before final post-TLS EHLO
+- no reuse of pre-TLS capabilities
+- plaintext password authentication forbidden
+- EHLO required
+- HELO fallback disabled
+- SMTPUTF8 allowed only when required by default
+- PIPELINING enabled only when advertised
+- CHUNKING selected automatically
+- DSN request failure when DSN is unsupported unless explicitly configured to omit with warning
+- partial-recipient submission enabled
+- automatic retry only after definite nonacceptance
+- no retry after unknown acceptance
+- metadata-minimal diagnostics
+- bounded session reuse
+- pooling disabled unless explicitly configured
+- spooling disabled unless explicitly configured or required under an explicitly permitted policy
+
+Risky behavior must be isolated behind `Smtplib.Unsafe` or a visibly named unsafe child package.
+
+Unsafe choices must remain visible in:
+
+- configuration warnings
+- client creation results
+- session-open results
+- submission results
+- diagnostics
+
+A successful operation must not erase evidence that unsafe policy was used.
+
+
+5. Repository structure
+=======================
+
+Use a structure equivalent to:
+
+smtplib/
+├── alire.toml
+├── smtplib.gpr
+├── src/
+├── tests/
+│   ├── alire.toml
+│   ├── smtplib_tests.gpr
+│   ├── src/
+│   ├── fixtures/
+│   └── generated/
+├── examples/
+│   ├── alire.toml
+│   ├── smtplib_examples.gpr
+│   └── src/
+├── docs/
+│   ├── concepts/
+│   ├── guides/
+│   ├── security/
+│   ├── architecture/
+│   ├── testing/
+│   ├── release/
+│   └── ai/
+├── README.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+└── LICENSE
+
+Required crate relationships:
+
+- `smtplib` is the runtime library crate
+- `smtplib_tests` depends on `smtplib`, AUnit, `project_tools`, and `cryptolib` where needed
+- examples depend on `smtplib`
+- test-only dependencies must not leak into the runtime crate
+
+All build, test, verification, documentation, package, and release commands must be implemented in Ada
+inside the test/tooling crate.
+
+
+6. Package architecture
+=======================
+
+Provide a focused public package hierarchy approximating:
+
+Smtplib
+Smtplib.Errors
+Smtplib.Results
+Smtplib.Limits
+Smtplib.Addresses
+Smtplib.Envelopes
+Smtplib.Protocol_Replies
+Smtplib.Capabilities
+Smtplib.Network
+Smtplib.Tls
+Smtplib.Proxies
+Smtplib.Authentication
+Smtplib.Headers
+Smtplib.Message_Sources
+Smtplib.Mime
+Smtplib.Messages
+Smtplib.Spooling
+Smtplib.Serialization
+Smtplib.Sessions
+Smtplib.Transactions
+Smtplib.Submission
+Smtplib.Pools
+Smtplib.Async
+Smtplib.Diagnostics
+Smtplib.Configuration
+Smtplib.Backends
+Smtplib.Backends.Default_Network
+Smtplib.Backends.Default_Tls
+Smtplib.Backends.Default_Random
+Smtplib.Extensions
+Smtplib.Unsafe
+
+Implementation-specific protocol and buffer packages must be private children, for example:
+
+private Smtplib.Protocol
+private Smtplib.Protocol.Commands
+private Smtplib.Protocol.Replies
+private Smtplib.Protocol.State_Machine
+private Smtplib.Protocol.Data
+private Smtplib.Protocol.Bdat
+private Smtplib.Internal.Buffers
+private Smtplib.Internal.Codecs
+private Smtplib.Internal.Secrets
+private Smtplib.Internal.Network
+private Smtplib.Internal.Tls
+
+Do not expose native socket handles, POSIX file descriptors, Windows socket handles, OpenSSL pointers,
+backend exception types, or backend-native certificate objects in public specifications.
+
+
+7. Foundational API
+===================
+
+The root package must remain small and stable.
+
+Provide distinct types for:
+
+- octets
+- octet counts
+- message sizes
+- content sizes
+- recipient counts
+- header counts
+- MIME part counts
+- attempt counts
+- port numbers
+- delivery confidence
+- session reusability
+- source repeatability
+- exact, upper-bound, and unknown sizes
+
+Use distinct types where accidental interchange is dangerous.
+
+Public semantic `String` values are UTF-8 unless explicitly documented as ASCII. Raw message and
+protocol content uses octet abstractions.
+
+Ordinary operational errors must not be modeled with exceptions.
+
+
+8. Errors, warnings, and results
+================================
+
+Implement immutable bounded structured errors.
+
+Error domains must include at least:
+
+- configuration
+- address
+- envelope
+- message
+- serialization
+- resolution
+- network
+- proxy
+- TLS
+- SMTP protocol
+- authentication
+- content source
+- spooling
+- cancellation
+- callback
+- internal
+
+Operation phases must include at least:
+
+- configuration
+- preparation
+- resolution
+- connection
+- proxy
+- TLS
+- greeting
+- capability negotiation
+- authentication
+- sender
+- recipient
+- DATA command
+- content transfer
+- final acceptance
+- reset
+- quit
+- retry
+- pool
+- serialization
+- spooling
+
+Errors must contain:
+
+- stable error kind
+- domain
+- phase
+- locale-neutral message key
+- structured bounded arguments
+- transient classification
+- retryable classification
+- optional bounded context
+- optional bounded causal error chain
+
+Use stable dotted message keys such as:
+
+- `smtplib.address.invalid-local-part`
+- `smtplib.tls.hostname-mismatch`
+- `smtplib.smtp.acceptance-unknown`
+
+The core library must not localize text.
+
+Warnings are separate from errors and include at least:
+
+- compatibility mode used
+- HELO fallback used
+- unknown capability ignored
+- DSN options omitted
+- exact size unavailable
+- TLS verification disabled
+- insecure authentication enabled
+- partial recipient rejection
+- session not reusable
+- nonstandard server behavior
+- diagnostic callback disabled
+
+Provide named operation-specific result types. Do not expose only one generic result type to users.
+
+No substantial operation may return only `Boolean`.
+
+Value accessors on result types must require success through preconditions. Do not silently return
+defaults after failure.
+
+
+9. Resource limits
+==================
+
+Implement immutable validated `Resource_Limits`.
+
+Limits must cover at least:
+
+- DNS result count
+- total connection attempts
+- parallel connection attempts
+- reply line length
+- reply line count
+- total reply size
+- capability count
+- capability line size
+- authentication challenge count
+- authentication challenge size
+- authentication response size
+- recipients
+- pipelined commands
+- pipelined command bytes
+- SMTP command length
+- header count
+- header-name length
+- semantic header length
+- serialized header size
+- MIME depth
+- total MIME parts
+- multipart children
+- attachments
+- parameters per field
+- message size
+- individual part size
+- in-memory spool size
+- total spool size
+- spool-file count
+- retry attempts
+- pool session counts
+- async queue length
+- diagnostic events
+- diagnostic text
+- causal error depth
+
+Provide bounded default profiles such as:
+
+- conservative defaults
+- normal submission defaults
+- high-volume defaults
+
+No profile may disable limits.
+
+Reject inconsistent relationships, including:
+
+- memory spool greater than total spool
+- sessions per key greater than total sessions
+- parallel attempts greater than total attempts
+- reply-line limit greater than total reply limit
+- unusably small protocol limits
+
+Do not use unbounded standard containers in hostile-input paths.
+
+
+10. Address model
+=================
+
+Keep SMTP envelope addresses separate from RFC 5322 header addresses.
+
+Provide typed values for:
+
+- local part
+- DNS domain
+- address literal
+- mailbox domain
+- envelope mailbox
+- header mailbox
+- header address
+- address group
+- reverse path
+- forward path
+
+Local parts:
+
+- support dot-atom syntax
+- support quoted-string syntax
+- support valid escapes
+- support UTF-8 when enabled
+- preserve semantic content
+- serialize with quoting when required
+- never lowercase or case-fold automatically
+
+Domains:
+
+- validate ASCII DNS syntax
+- compare ASCII labels case-insensitively and locale-independently
+- serialize canonical ASCII transport form
+- support explicit IDN conversion through an adapter
+- distinguish Unicode display form from ASCII transport form
+
+Address literals:
+
+- support IPv4 literals
+- support IPv6 literals
+- support carefully validated general literals where standardized
+
+Envelope mailboxes:
+
+- contain local part plus mailbox domain
+- report whether SMTPUTF8 is required
+- serialize without angle brackets
+
+Header mailboxes:
+
+- contain envelope mailbox plus optional UTF-8 display name
+- never affect SMTP envelope semantics directly
+
+Header groups:
+
+- support named groups
+- support empty groups
+- are never valid SMTP envelope paths
+
+Parsing:
+
+- strict mode by default
+- optional compatible mode
+- no silent repair
+- return structured source positions
+- reject CR, LF, NUL, malformed UTF-8, controls, and configured size violations
+
+Mailbox comparison must be explicit and policy-driven. Never silently case-fold the local part.
+
+
+11. Envelope and DSN model
+==========================
+
+Provide typed:
+
+- null reverse path
+- non-null forward path
+- recipient ID
+- envelope recipient
+- recipient options
+- envelope options
+- notification set
+- original recipient
+- envelope ID
+- return-content option
+
+The null reverse path must be a real typed value representing `<>`, not an empty string.
+
+Forward paths can never be null.
+
+Each recipient has a stable transaction-local ID preserved through:
+
+- envelope preparation
+- pipelining
+- SMTP replies
+- transaction results
+- submission results
+
+Preserve insertion order and duplicate recipients by default.
+
+Do not deduplicate automatically.
+
+DSN support must include:
+
+- `RET=HDRS`
+- `RET=FULL`
+- `ENVID`
+- `NOTIFY=SUCCESS`
+- `NOTIFY=FAILURE`
+- `NOTIFY=DELAY`
+- `NOTIFY=NEVER`
+- `ORCPT`
+
+`NEVER` must be mutually exclusive with all other notification conditions.
+
+Use typed xtext encoding for ENVID and ORCPT.
+
+The semantic envelope must not store capability-derived serialized parameters such as BODY, SIZE, or
+SMTPUTF8. Those are produced by transaction preparation.
+
+
+12. SMTP reply model
+====================
+
+Implement immutable bounded SMTP reply values.
+
+Support:
+
+- three-digit reply codes
+- positive completion
+- positive intermediate
+- transient negative completion
+- permanent negative completion
+- unknown/nonstandard valid codes
+- multiline replies
+- enhanced status codes
+- bounded raw text
+
+Reply text policy:
+
+- require ASCII
+- allow valid UTF-8
+- preserve octets
+
+Default to allowing valid UTF-8, but protocol correctness must never depend on human-readable reply
+text.
+
+Multiline parser invariants:
+
+- each line begins with a three-digit code
+- continuation lines use `-`
+- final line uses space
+- strict mode requires identical codes
+- compatible mode may retain all codes, use the final code, and emit warning
+- CRLF required
+- line count and size bounded
+- unread bytes for the next reply must remain unread
+
+Parse enhanced status codes into class, subject, and detail while preserving unknown valid values.
+
+
+13. EHLO capability model
+=========================
+
+Implement immutable capability snapshots.
+
+Known capabilities include:
+
+- SIZE
+- 8BITMIME
+- SMTPUTF8
+- PIPELINING
+- ENHANCEDSTATUSCODES
+- STARTTLS
+- AUTH
+- DSN
+- CHUNKING
+- BINARYMIME
+- REQUIRETLS
+
+Preserve unknown capabilities.
+
+Capability names are ASCII case-insensitive tokens.
+
+Snapshots must contain:
+
+- ordered entries
+- known and unknown capabilities
+- typed known values
+- pre-TLS or post-TLS status
+- session-local generation number
+- warnings
+- strictness mode
+
+Duplicate combination rules:
+
+- Boolean capabilities are present if any valid entry exists
+- AUTH mechanisms are unioned in first-seen order
+- conflicting SIZE values fail in strict mode
+- compatible mode uses the smallest valid SIZE and emits warning
+- unknown duplicate entries remain preserved
+
+After STARTTLS:
+
+- discard all active pre-TLS capabilities
+- create a new capability generation
+- issue EHLO again
+- authenticate only from the post-TLS snapshot
+- invalidate any transaction prepared against the old generation
+
+
+14. Network architecture
+========================
+
+Provide backend-neutral interfaces for:
+
+- resolver
+- connector
+- connection
+- monotonic clock
+- deadlines
+- cancellation token
+- operation context
+- socket addresses
+- endpoint values
+- EHLO identity
+- address racing
+
+Server endpoint must contain:
+
+- host
+- port
+- explicit connection security mode
+- explicit EHLO identity
+- effective TLS server name
+
+Connection security mode is explicit:
+
+- plaintext
+- STARTTLS
+- implicit TLS
+
+Never infer mode solely from port number.
+
+Support:
+
+- DNS names
+- IPv4 literals
+- IPv6 literals
+- A and AAAA resolution
+- family preferences
+- explicit bounded result lists
+- no reverse DNS unless separately requested
+- Happy Eyeballs-style bounded racing
+- cancellation
+- monotonic deadlines
+
+A live connection has exactly one logical owner at all times.
+
+`Connection.Write_All` must either write the full slice or return a non-success result including exact
+bytes transferred.
+
+`Close` must be idempotent.
+
+Different sessions may run concurrently, but one session is operated by one task at a time.
+
+
+15. TLS architecture
+====================
+
+Provide backend-neutral TLS settings and metadata.
+
+Support:
+
+- implicit TLS
+- STARTTLS upgrade
+- TLS 1.2
+- TLS 1.3 where available
+- peer verification
+- hostname verification
+- SNI
+- system trust
+- custom trust file
+- custom trust directory
+- memory trust store where backend permits
+- client certificates
+- certificate metadata
+- session resumption metadata
+- channel binding
+- bounded TLS shutdown
+
+Normal defaults:
+
+- verify peer and hostname
+- minimum TLS 1.2
+- system trust
+- no insecure fallback
+
+STARTTLS policy:
+
+- disabled
+- opportunistic
+- required
+
+For normal authenticated submission, use required STARTTLS unless implicit TLS is selected.
+
+After successful STARTTLS:
+
+- no plaintext access remains
+- pre-TLS capabilities are discarded
+- EHLO is repeated
+- policy is evaluated again
+
+After failed STARTTLS:
+
+- close the connection
+- do not resume plaintext SMTP
+- session is not reusable
+
+Backend honesty is mandatory. Fail configuration or connection if a requested security property cannot
+be enforced.
+
+
+16. Proxy architecture
+======================
+
+Support:
+
+- no proxy
+- HTTP CONNECT
+- SOCKS5
+
+Proxy settings include:
+
+- proxy endpoint
+- DNS mode
+- optional credential provider
+- proxy transport security
+- separate proxy TLS settings where applicable
+
+Support SOCKS5:
+
+- no authentication
+- username/password
+- IPv4 targets
+- IPv6 targets
+- domain targets
+- local DNS
+- proxy-side DNS
+
+HTTP CONNECT must be implemented as a bounded tunnel negotiator, not by depending on a general HTTP
+client.
+
+Proxy credentials must be redacted.
+
+HTTP Basic over an unencrypted proxy connection requires an explicit unsafe policy.
+
+The final stack may be:
+
+TCP
+→ TLS to proxy
+→ CONNECT tunnel
+→ TLS to SMTP server
+→ SMTP
+
+Keep the two TLS sessions distinct.
+
+
+17. Authentication architecture
+===============================
+
+Authentication occurs only after transport security policy is satisfied and final post-TLS EHLO
+capabilities are known.
+
+Implement typed mechanism names and static mechanism sets.
+
+Mechanism implementations declare:
+
+- mechanism name
+- security properties
+- minimum TLS requirement
+- reusable-secret exposure
+- channel-binding requirement
+- mutual-authentication support
+- initial-response support
+- challenge count limit
+- challenge size limit
+- response size limit
+
+Mechanism implementations must not write directly to the network. The authentication engine owns SMTP
+command framing and reply handling.
+
+Credential providers are invoked on demand and receive:
+
+- server identity
+- mechanism
+- TLS-active state
+- verified identity
+- channel-binding availability
+- attempt number
+- refresh request
+- deadline
+- cancellation
+
+Do not retain credentials after authentication.
+
+Secrets:
+
+- use limited noncopyable types
+- minimize copies
+- have no imaging API
+- have no ordinary string concatenation API
+- wipe owned mutable storage where practicable
+- never appear in logs, diagnostics, errors, pool keys, fingerprints, or traces
+
+Use `cryptolib` for:
+
+- secure random generation
+- SHA-256
+- HMAC
+- SCRAM computations
+- CRAM-MD5 when enabled
+- constant-time comparison
+- integrity digests
+- related cryptographic primitives
+
+Do not implement cryptographic primitives ad hoc.
+
+Mechanism selection policies include:
+
+- strongest mutually supported
+- first preferred mutually supported
+- require one mechanism
+- OAuth only
+- password only
+- no authentication
+
+Do not automatically downgrade from a stronger mechanism to a weaker password mechanism after
+credential rejection unless explicitly permitted.
+
+
+18. Header API
+==============
+
+Provide typed standard headers and safe custom unstructured fields.
+
+Known fields include:
+
+- Date
+- From
+- Sender
+- Reply-To
+- To
+- Cc
+- Bcc
+- Subject
+- Message-ID
+- In-Reply-To
+- References
+- MIME-Version
+- Content-Type
+- Content-Transfer-Encoding
+- Content-Disposition
+- Content-ID
+- Content-Description
+- Content-Language
+
+Header names:
+
+- ASCII only
+- no colon
+- no whitespace
+- no controls
+- case-insensitive comparison
+- canonical serialization spelling for known fields
+
+Semantic header text:
+
+- UTF-8
+- reject CR
+- reject LF
+- reject NUL
+- reject prohibited controls
+- reject malformed UTF-8
+- enforce configured limits
+
+Only the serializer introduces header folding.
+
+No safe API may accept raw complete header lines.
+
+Provide an isolated `Smtplib.Headers.Unsafe` package for one prevalidated opaque field at a time. Even
+there, reject:
+
+- bare CR
+- bare LF
+- malformed continuations
+- multiple complete fields
+- empty field names
+- whole-header-block injection
+- size-limit violations
+
+Messages containing opaque fields must be marked transformation-restricted.
+
+
+19. MIME model
+==============
+
+Represent a MIME message as an immutable bounded tree.
+
+Entity kinds:
+
+- discrete entity
+- multipart entity
+- encapsulated message entity
+
+Media types:
+
+- structured top-level and subtype tokens
+- open to registered, vendor, and extension types
+- typed parameters
+- deterministic ordering
+
+Built-in convenience media types include:
+
+- text/plain
+- text/html
+- application/octet-stream
+- message/rfc822
+- message/global
+- multipart/mixed
+- multipart/alternative
+- multipart/related
+- multipart/digest
+- multipart/parallel
+
+Parameters:
+
+- preserve semantic UTF-8 value
+- optional language tag
+- optional ASCII fallback
+- extended encoding policy
+- continuation policy
+- deterministic serialization
+
+Filename policy defaults to ASCII fallback plus extended UTF-8 form when a meaningful fallback is
+available.
+
+Content disposition:
+
+- inline
+- attachment
+- extension disposition
+
+Filenames are presentation metadata, never filesystem paths.
+
+Transfer encodings:
+
+- 7bit
+- 8bit
+- binary
+- quoted-printable
+- base64
+
+Transport requirement mapping:
+
+- 7bit, quoted-printable, base64 → seven-bit transport
+- 8bit → 8BITMIME
+- binary → BINARYMIME plus CHUNKING and BDAT
+
+Automatic encoding selection must be deterministic.
+
+Multipart:
+
+- preserve child order
+- enforce depth and part limits
+- reject cycles
+- assign boundaries during planning
+- support preamble and epilogue
+- validate subtype-specific constraints
+
+For multipart/alternative, order from least rich to most rich.
+
+For multipart/related, support root child, `type`, and `start` semantics.
+
+Provide transparent convenience constructors for common structures, but always produce ordinary MIME
+trees.
+
+
+20. Message sources
+===================
+
+Provide limited ownership-safe handles for:
+
+- content sources
+- complete serialized message sources
+
+Built-in content sources:
+
+- immutable memory
+- UTF-8 text
+- file
+- Ada stream
+- callback/provider
+- empty source
+- spool source
+- nested serialized message
+
+Source capabilities declare:
+
+- repeatability: single-use, reopenable, random-access
+- exact size, upper bound, or unknown
+- seekability
+- expected content stability
+
+File source consistency policies:
+
+- best effort
+- verify metadata
+- verify content identity
+
+A source must never return successful zero-byte reads indefinitely. Each read must return:
+
+- data
+- end
+- timeout
+- cancellation
+- failure
+
+Single-use sources may open successfully at most once.
+
+`Close` is idempotent.
+
+Provider exceptions are caught at adapter boundaries and translated.
+
+Raw serialized message sources declare:
+
+- ASCII or UTF-8 headers
+- body transport requirement
+- line-ending state
+- structural validity declaration
+- size
+- repeatability
+
+Validation modes:
+
+- validate complete message
+- validate header block
+- validate line endings only
+- trust caller, unsafe
+
+Unsafe trust remains subject to transport framing and resource limits.
+
+
+21. Message builder
+===================
+
+Use mutable builders that finalize into immutable `Message` objects.
+
+Builder operations include:
+
+- set Date
+- set From
+- set Sender
+- set Reply-To
+- set To
+- set Cc
+- set Bcc
+- set Subject
+- set Message-ID
+- set In-Reply-To
+- set References
+- set root MIME content
+- add safe custom fields
+
+Use dedicated operations for known fields. Do not use generic header insertion for standard fields.
+
+Finalization policy includes:
+
+- strict, compatible, or resent profile
+- require or generate Date
+- require or generate Message-ID
+- Bcc header policy
+- header ordering policy
+
+Inject:
+
+- wall-clock/date provider
+- Message-ID provider
+- boundary/random provider
+
+Finalization validates:
+
+- From exists
+- Date exists or is generated
+- Message-ID exists or is generated
+- root content exists
+- Sender is present when required for multiple From mailboxes
+- singleton fields are not duplicated
+- no header injection
+- MIME tree validity
+- count and size limits
+- Bcc policy
+
+Default Bcc behavior:
+
+- retain semantic Bcc recipients for envelope derivation
+- omit Bcc header from serialized message
+
+A finalized message retains stable:
+
+- Date
+- Message-ID
+- MIME tree
+- semantic metadata
+
+Do not regenerate Message-ID or boundaries during retry.
+
+
+22. Envelope derivation
+=======================
+
+Provide explicit envelope derivation from a finalized message.
+
+Default derivation:
+
+- reverse path from Sender when present, otherwise first From mailbox
+- recipients from To, Cc, and semantic Bcc
+- preserve duplicates
+- reject empty result
+
+Support explicit duplicate policies, but do not deduplicate by default.
+
+The derived envelope is returned to the caller and remains independent from the message.
+
+
+23. Serialization planning
+==========================
+
+Serialization planning must occur before SMTP `MAIL FROM` whenever possible.
+
+Profiles:
+
+- strict traditional
+- modern compatible
+- native UTF-8
+- preserve preencoded
+
+Default: modern compatible.
+
+A serialization plan contains:
+
+- finalized header encoding
+- header folding decisions
+- encoded-word decisions
+- MIME parameter decisions
+- selected transfer encoding for every entity
+- multipart boundaries
+- final body transport requirement
+- SMTPUTF8 requirement
+- source repeatability summary
+- exact, upper-bound, or unknown serialized size
+- warnings
+- transformation restrictions
+- entity-path diagnostics
+- deterministic plan identifier or fingerprint
+
+Serialization size is the canonical message size before SMTP dot transparency. Include:
+
+- headers
+- header/body separator
+- MIME boundaries
+- transfer encodings
+- canonical CRLF
+- preamble
+- epilogue
+
+Exclude:
+
+- SMTP commands
+- DATA dot-stuffing
+- DATA terminator
+- BDAT command framing
+
+Given the same immutable message, policy, provider outputs, source metadata, and spool content, the plan
+and serialized octets must be identical.
+
+Do not read ambient locale, wall clock, process ID, task ID, filesystem order, hash-table iteration
+order, or random state outside injected providers.
+
+
+24. Streaming serialization
+===========================
+
+Serialize through a composable octet-sink interface.
+
+Built-in sinks:
+
+- bounded memory
+- file
+- Ada stream
+- counting
+- hashing observer
+- null validation
+- SMTP DATA adapter
+- SMTP BDAT adapter
+
+The serializer:
+
+- emits headers incrementally
+- streams MIME content
+- applies selected transfer encodings
+- emits boundaries
+- maintains canonical CRLF
+- counts bytes
+- checks cancellation
+- honors deadlines
+- closes all opened sources
+- reports entity path on failure
+- does not mutate the plan
+
+When a plan reports exact size, verify actual serialized size. A mismatch invalidates the output.
+
+The MIME serializer must not apply SMTP dot transparency or terminators. Those belong exclusively to
+the SMTP transport.
+
+
+25. Base64, quoted-printable, encoded words, and folding
+========================================================
+
+Implement byte-exact streaming codecs.
+
+Base64:
+
+- streaming carry state
+- correct padding
+- canonical MIME line wrapping
+- deterministic CRLF
+- empty input
+- exact output-size calculation
+
+Quoted-printable:
+
+- required byte escaping
+- trailing space and tab encoding
+- soft line breaks
+- canonical line lengths
+- CRLF normalization
+- buffer-boundary safety
+- empty input
+- final unterminated line
+
+Encoded words:
+
+- Q
+- B
+- UTF-8
+- deterministic selection
+- legal splitting
+- correct whitespace semantics
+- only in grammar positions where allowed
+
+Header folding:
+
+- grammar-aware
+- deterministic
+- preferred length and hard maximum
+- never split prohibited atomic tokens
+- fail instead of producing illegal folding
+
+
+26. Spooling and sealing
+========================
+
+Provide explicit bounded spooling.
+
+Purposes include:
+
+- make repeatable
+- determine exact size
+- verify boundary safety
+- seal message
+- prepare for retry
+- prepare for signing
+
+Backends:
+
+- memory only
+- file only
+- memory then file
+- caller-provided
+
+Default memory/file spooler:
+
+- memory until threshold
+- securely transition to temporary file
+- preserve exact bytes
+- restrictive permissions
+- unpredictable identifiers
+- exclusive creation
+- deterministic cleanup
+- no shell utilities
+
+Temporary files must not be created in the current directory by default.
+
+Spool metadata must avoid message subject, addresses, credentials, and full source paths under
+restrictive privacy modes.
+
+Support optional integrity verification using `cryptolib`.
+
+Do not claim spool encryption unless an encrypted backend is actually implemented.
+
+Document clearly that file spooling may write message content and attachments to disk.
+
+A sealed message guarantees:
+
+- stable complete bytes
+- exact size
+- repeatability
+- no refolding
+- no boundary regeneration
+- no transfer-encoding changes
+- no source mutation effects
+
+
+27. SMTP session state machine
+==============================
+
+Implement an explicit deterministic private state machine with at least:
+
+- disconnected
+- resolving
+- connecting
+- proxy negotiating
+- TLS negotiating
+- awaiting greeting
+- sending EHLO
+- awaiting EHLO
+- STARTTLS requested
+- post-TLS EHLO
+- authenticating
+- ready
+- MAIL pending
+- recipients pending
+- DATA command pending
+- sending DATA
+- sending BDAT
+- awaiting final acceptance
+- reset pending
+- quit pending
+- failed
+- closed
+
+Expose a coarser public state:
+
+- closed
+- opening
+- negotiating
+- ready
+- transaction active
+- reset required
+- closing
+- failed
+
+Reject invalid transitions before writing commands.
+
+Examples:
+
+- no MAIL before EHLO/HELO completion
+- no RCPT before accepted MAIL
+- no DATA without at least one accepted recipient
+- no AUTH during an active transaction
+- no STARTTLS after authentication
+- no STARTTLS during a transaction
+- no reuse of a desynchronized session
+
+
+28. Opening a session
+=====================
+
+Session opening performs:
+
+1. local validation
+2. DNS resolution
+3. bounded address racing
+4. proxy negotiation
+5. implicit TLS if configured
+6. greeting
+7. EHLO
+8. STARTTLS if configured
+9. post-STARTTLS EHLO
+10. automatic authentication if configured
+11. ready state
+
+Return structured phase-specific results and connection-attempt history.
+
+Use a typed EHLO identity. Do not silently invent a privacy-sensitive hostname.
+
+HELO fallback:
+
+- disabled by default
+- explicitly enabled compatibility option
+- disables extension-dependent features
+- emits warning
+- never weakens TLS or authentication policy
+
+
+29. Transaction preparation
+===========================
+
+Prepare a transaction against:
+
+- one session capability generation
+- one immutable envelope
+- one message source
+- one transaction policy
+
+Preparation performs no SMTP transaction command.
+
+Determine:
+
+- SMTPUTF8 requirement and support
+- 8BITMIME requirement and support
+- BINARYMIME and CHUNKING requirement and support
+- DSN support
+- REQUIRETLS support
+- SIZE limit
+- exact size availability
+- DATA or BDAT
+- retry eligibility
+- pipelining
+- command sizes
+- recipient parameter plan
+
+A prepared transaction becomes invalid when the session capability generation changes.
+
+
+30. SMTP parameters
+===================
+
+Generate typed parameters only.
+
+MAIL FROM may include:
+
+- SIZE
+- BODY=7BIT
+- BODY=8BITMIME
+- BODY=BINARYMIME
+- SMTPUTF8
+- RET
+- ENVID
+- REQUIRETLS
+- deliberately supported AUTH parameter if specified
+
+RCPT TO may include:
+
+- NOTIFY
+- ORCPT
+
+Do not accept arbitrary raw caller strings in the safe API.
+
+Extension parameters require typed compile-time extension interfaces and final central validation.
+
+
+31. PIPELINING
+==============
+
+Support bounded envelope pipelining when advertised.
+
+V1 may pipeline:
+
+- MAIL FROM
+- RCPT TO commands
+
+Do not pipeline:
+
+- STARTTLS
+- authentication
+- DATA content
+- BDAT chunks
+- QUIT behind unknown acceptance
+
+Maintain an explicit ordered command ledger.
+
+Replies must map deterministically to commands in issue order.
+
+Bound by:
+
+- command count
+- total command bytes
+- recipient count
+- resource limits
+
+Partial reply processing must preserve all known earlier outcomes.
+
+
+32. Recipient semantics
+=======================
+
+Return one result per envelope recipient in original order.
+
+Recipient outcomes:
+
+- accepted
+- temporarily rejected
+- permanently rejected
+- not attempted
+- acceptance unknown
+
+Do not collapse partial success into a Boolean.
+
+Policies:
+
+- send to accepted recipients
+- require all recipients
+
+Default: send to accepted recipients.
+
+If no recipient is accepted:
+
+- do not open content
+- do not issue DATA or BDAT
+- classify definitely not accepted
+- reset or return ready state when synchronized
+
+If require-all is active and any recipient is rejected:
+
+- finish already-issued reply processing
+- do not send content
+- issue RSET when safe
+- return all recipient results
+- classify definitely not accepted
+
+
+33. DATA engine
+===============
+
+The DATA path must:
+
+1. send DATA
+2. require positive intermediate reply
+3. open the message source only then
+4. canonicalize line endings when required
+5. apply dot transparency
+6. handle buffer boundaries correctly
+7. handle empty content
+8. ensure final CRLF behavior
+9. emit final `CRLF . CRLF`
+10. await final reply
+
+Track detailed progress:
+
+- not started
+- DATA accepted
+- source opened
+- bytes in progress
+- terminator begun
+- terminator completed
+- final reply in progress
+- final reply completed
+
+Implement the DATA transformer as an independently testable bounded component.
+
+
+34. BDAT engine
+===============
+
+Use BDAT only when CHUNKING is advertised.
+
+BINARYMIME requires:
+
+- BINARYMIME
+- CHUNKING
+- BDAT
+
+BDAT must:
+
+- use bounded chunks
+- declare exact chunk lengths
+- verify actual lengths
+- mark the final chunk with LAST
+- correlate each chunk and reply
+- stop on rejection
+- handle zero-length final chunk when valid
+- classify loss after final LAST bytes but before complete reply as unknown acceptance
+
+Do not pipeline BDAT chunks in V1 unless a later fully specified policy is added.
+
+
+35. Delivery confidence
+=======================
+
+Maintain delivery confidence independently from high-level outcome.
+
+Values:
+
+- definitely not accepted
+- accepted by server
+- acceptance unknown
+
+Required classifications:
+
+- failure before MAIL → definitely not accepted
+- failure after recipients but before content → definitely not accepted
+- failure during DATA before terminator completion → normally definitely not accepted
+- failure after DATA terminator completion but before complete final reply → acceptance unknown
+- failure after final BDAT LAST bytes but before complete reply → acceptance unknown
+- complete positive final reply → accepted by server
+- complete negative final reply → definitely not accepted
+
+Never convert ambiguous acceptance into ordinary failure.
+
+Server acceptance is not proof of final mailbox delivery.
+
+
+36. Cancellation and timeouts
+=============================
+
+Use monotonic time for network deadlines.
+
+Provide phase-specific timeouts for:
+
+- resolution
+- connect
+- proxy
+- TLS
+- greeting
+- EHLO
+- authentication
+- command
+- content idle
+- content total
+- final acceptance
+- reset
+- quit
+- pool checkout
+- async shutdown
+
+Support cancellation at every blocking boundary:
+
+- resolver
+- address racing
+- proxy
+- TLS
+- greeting
+- command replies
+- authentication
+- source open/read
+- serialization
+- DATA
+- BDAT
+- final reply
+- reset
+- close
+- pool wait
+- async wait
+
+Cancellation must report protocol consequence:
+
+- before connection
+- reusable session
+- reset session
+- connection closed
+- acceptance unknown
+
+Cancellation during content transfer normally closes the connection unless synchronization is proven.
+
+
+37. Session reset and reuse
+===========================
+
+A successful session may be reused.
+
+After recoverable failure, use RSET when safe.
+
+Reusability values:
+
+- reusable
+- reusable after reset
+- must reconnect
+- closed
+
+Require reconnect after:
+
+- malformed reply
+- unexpected sequence
+- TLS failure
+- connection loss
+- timeout with uncertain synchronization
+- cancellation during content transfer
+- server 421
+- acceptance unknown
+
+Never return a desynchronized session as reusable.
+
+Reuse policy includes:
+
+- enabled
+- maximum transactions
+- maximum age
+- maximum idle time
+- reset-before-reuse option
+
+
+38. Submission and retry
+========================
+
+Provide:
+
+- explicit session API
+- one-operation synchronous submission API
+- typed-message overload
+- raw-message-source overload
+- convenience message/envelope derivation API
+
+Submission result includes:
+
+- overall outcome
+- delivery confidence
+- envelope used
+- recipient results
+- final reply
+- attempt history
+- warnings
+- error
+- session reusability
+
+Automatic retry is permitted only when:
+
+- previous attempt is definitely not accepted
+- message source is repeatable or sealed
+- message identity remains stable
+- no accepted-recipient duplication risk exists
+- attempt limit permits
+- cancellation is not requested
+
+Do not automatically retry:
+
+- acceptance unknown
+- partial success
+- permanent rejection
+- invalid local preparation
+- nonrepeatable content without permitted spooling
+
+A partially accepted transaction must not be retried wholesale.
+
+Provide a deliberately unsafe duplicate-risk acknowledgement type for any advanced retry-after-unknown
+feature.
+
+
+39. Connection pooling
+======================
+
+Pooling is optional and separate from the base session API.
+
+Use:
+
+- protected objects
+- exclusive session leases
+- bounded total sessions
+- bounded sessions per key
+- idle expiry
+- maximum age
+- checkout deadline
+- cancellation
+- deterministic shutdown
+- fair waiter order
+
+Pool keys include all security- and protocol-relevant properties:
+
+- host
+- port
+- proxy
+- TLS mode
+- TLS verification
+- client certificate identity
+- authentication identity
+- mechanism policy
+- EHLO identity
+- protocol strictness
+- reply text policy
+
+Pool keys must not contain secrets.
+
+Only verified reusable sessions enter idle storage.
+
+A leased session belongs to exactly one lease.
+
+Do not forcibly operate on a session currently owned by another task.
+
+
+40. Asynchronous API
+====================
+
+Implement asynchronous submission as a wrapper over the synchronous engine.
+
+Use native Ada tasking and protected objects.
+
+Provide:
+
+- bounded executor
+- bounded queue
+- worker count
+- submission handle
+- cancellation
+- completion status
+- blocking wait
+- nonblocking result query
+- bounded completion queue
+- deterministic shutdown
+
+Do not implement a second SMTP engine.
+
+Message ownership must be explicit. Do not retain unchecked access to caller stack objects.
+
+Every async handle must reach a terminal state under:
+
+- success
+- failure
+- cancellation
+- executor shutdown
+- worker exception
+
+Document callback execution context. Do not assume a GUI or event loop.
+
+
+41. Diagnostics and progress
+============================
+
+Diagnostics are:
+
+- typed
+- locale-neutral
+- bounded
+- privacy-aware
+- nonauthoritative for program logic
+
+Event domains include:
+
+- configuration
+- resolution
+- connection
+- proxy
+- TLS
+- SMTP
+- authentication
+- transaction
+- serialization
+- spooling
+- pool
+- async
+- cleanup
+
+Privacy modes:
+
+- metadata minimal
+- redacted addresses
+- full protocol except secrets
+
+Default: metadata minimal.
+
+Never include:
+
+- passwords
+- bearer tokens
+- private keys
+- SASL responses
+- proxy authorization values
+- channel-binding bytes
+- message body
+- full addresses
+- subject
+- filenames
+- source paths
+
+unless a specific non-secret field is explicitly permitted by privacy policy. Secrets are never
+permitted under any mode.
+
+Privacy filtering must occur before external sink invocation.
+
+Catch diagnostic sink exceptions:
+
+- disable failing sink for the operation
+- emit warning
+- continue SMTP processing
+- do not alter command sequencing or outcomes
+
+Progress events are separate and may include:
+
+- phase
+- bytes serialized
+- bytes transmitted
+- known total
+- recipients processed
+- attempt number
+
+Progress callback failure disables further progress by default and emits warning.
+
+
+42. Configuration API
+=====================
+
+Provide one canonical immutable `Client_Configuration` plus a validated builder.
+
+The builder composes:
+
+- endpoint
+- TLS
+- proxy
+- authentication
+- protocol
+- timeouts
+- limits
+- transaction policy
+- retry policy
+- diagnostics
+- session reuse
+- optional pool
+- optional spooling
+- runtime selection
+
+Configuration finalization performs no network activity.
+
+It may validate local syntax, paths, backend capabilities, and policy consistency.
+
+Reject contradictions including:
+
+- STARTTLS required with implicit TLS
+- missing TLS settings for implicit TLS
+- plaintext-only endpoint with authentication requiring TLS
+- hostname verification without valid identity
+- required revocation unsupported by backend
+- Require_Bdat while CHUNKING disabled
+- BINARYMIME while BDAT prohibited
+- SMTPUTF8 required under HELO-only operation
+- retry limits above resource limits
+- pool enabled while reuse disabled
+- nonshareable provider in shared pool
+- invalid spool limits
+- exact-size requirement with single-use source and no permitted spool
+
+Provide secure convenience constructors for:
+
+- STARTTLS submission, default port 587
+- implicit TLS submission, default port 465
+- unauthenticated relay with explicit security policy
+
+Do not hide environment-derived behavior. An optional environment adapter may resolve settings into an
+inspectable immutable configuration.
+
+
+43. Runtime and backend assembly
+================================
+
+Provide one supported default network backend and one supported default TLS backend.
+
+Backend capabilities must be queryable.
+
+Capabilities include:
+
+- IPv4
+- IPv6
+- interruptible resolution
+- interruptible connect
+- interruptible read/write
+- TLS 1.2
+- TLS 1.3
+- system trust
+- custom trust
+- client certificates
+- channel binding
+- revocation checks
+- secure random
+- secure temporary files
+
+Fail rather than pretending to enforce unsupported properties.
+
+Do not require applications to mutate global `smtplib` state.
+
+If a third-party library requires process-global initialization, isolate and safely reference-count it
+inside the backend.
+
+No shell-command fallbacks.
+
+
+44. Compile-time extensions
+===========================
+
+Provide statically linked Ada interfaces for:
+
+- random sources
+- charset codecs
+- IDN adapters
+- spool stores
+- diagnostic sinks
+- authentication mechanisms
+- SMTP parameter extensions
+- content sources
+- octet sinks
+- network backends
+- TLS backends
+
+Do not implement:
+
+- plugin directory scanning
+- shared-library loading
+- foreign ABI
+- runtime plugin discovery
+- arbitrary command hooks
+
+Extensions remain subject to central limits and security policy.
+
+A custom SASL mechanism cannot access the network directly.
+
+A custom SMTP parameter declares:
+
+- required capability
+- command location
+- syntax
+- maximum length
+- omission policy
+- delivery/retry semantic effect
+
+
+45. Unsafe API
+==============
+
+Provide specific unsafe constructors for:
+
+- TLS without verification
+- plaintext authentication permission
+- trusted raw message declaration
+- duplicate-risk retry acknowledgement
+- opaque prevalidated header field
+
+Do not expose one broad "unsafe mode".
+
+Do not expose arbitrary raw SMTP commands in V1.
+
+Unsafe configuration must remain traceable through all result layers.
+
+
+46. Exception policy
+====================
+
+Ordinary failures return structured results:
+
+- invalid input
+- DNS
+- TCP
+- proxy
+- TLS
+- SMTP rejection
+- malformed server input
+- authentication
+- source
+- serialization
+- spooling
+- timeout
+- cancellation
+- callback
+
+Programming contract violations may trigger assertions in development builds.
+
+Allocation failure and unrecoverable runtime conditions may propagate.
+
+Catch backend exceptions where practical and translate them.
+
+Never treat exception message text as a stable public API.
+
+
+47. Task-safety and ownership documentation
+===========================================
+
+Every public type must state one classification:
+
+- immutable and safely shareable
+- exclusive-owner limited type
+- protected concurrent type
+- not concurrently callable
+
+At minimum:
+
+- Client_Configuration: immutable/shareable
+- finalized Message: immutable/shareable subject to source handle guarantees
+- Envelope: immutable/shareable
+- Serialization_Plan: immutable/shareable where source contracts permit
+- Session: exclusive owner, one task at a time
+- Session_Lease: exclusive owner
+- Session_Pool: protected concurrent
+- Message_Builder: not concurrently callable
+- Executor: protected coordination with worker tasks
+- Submission_Handle: protected status, explicit result ownership
+- secrets: limited noncopyable
+- spool: limited owner
+
+Document borrowed, shared, and transferred provider ownership explicitly.
+
+
+48. Required examples
+=====================
+
+Create complete buildable examples for:
+
+- basic text message
+- STARTTLS submission
+- implicit TLS submission
+- multipart alternative
+- attachment
+- inline resources
+- multiple recipients
+- partial recipient acceptance
+- SMTPUTF8
+- DSN
+- raw serialized message
+- connection reuse
+- session pool
+- asynchronous submission
+- cancellation
+- SOCKS5 proxy
+- HTTP CONNECT proxy
+- OAuth submission
+- custom diagnostic sink
+- sealed message
+
+Examples:
+
+- use only public APIs
+- inspect structured results
+- distinguish server acceptance from final delivery
+- never embed secrets
+- use credential providers
+- use secure defaults
+
+Unsafe demonstrations belong in a clearly separate unsafe examples area.
+
+
+49. Test architecture
+=====================
+
+The default test suite must be deterministic and not require internet access.
+
+Test categories:
+
+- unit
+- component
+- protocol state machine
+- serialization
+- security
+- fault injection
+- concurrency
+- integration
+- interoperability
+- conformance
+- stress
+- regression
+- opt-in live
+
+Use stable test IDs such as:
+
+- SMTP-STATE-001
+- SMTP-REPLY-014
+- MIME-QP-023
+- TLS-STARTTLS-008
+- AUTH-SCRAM-017
+- SUBMIT-UNKNOWN-004
+
+Test every codec byte-exactly.
+
+Address tests include:
+
+- ASCII
+- quoted local parts
+- escaped content
+- UTF-8 local parts
+- IDN domains
+- IPv4 literals
+- IPv6 literals
+- null reverse path
+- malformed quoting
+- multiple `@`
+- controls
+- CR/LF injection
+- overlength
+- groups
+- obsolete source routes
+- compatibility behavior
+
+Reply parser tests include every fragmentation boundary and:
+
+- single-line
+- multiline
+- inconsistent codes
+- missing terminator
+- bare CR
+- bare LF
+- overlong lines
+- too many lines
+- total-size overflow
+- invalid codes
+- closure mid-line
+- enhanced status
+- multiple replies in one read
+
+DATA transformer tests include:
+
+- empty message
+- final CRLF present/absent
+- LF-only
+- CR-only
+- mixed endings
+- dot-prefixed lines
+- line containing only dot
+- all relevant buffer splits
+- long lines
+- cancellation at each state
+- sink failure at each output position
+
+MIME tests include:
+
+- text
+- HTML
+- alternative
+- mixed
+- related
+- attachments
+- inline resources
+- empty parts
+- Unicode filenames
+- long parameters
+- encoded display names
+- long subjects
+- native UTF-8
+- traditional encoded words
+- Bcc omission
+- deterministic ordering
+- deterministic boundaries
+- exact size
+- source change
+- spooling
+- sealing
+
+Authentication tests include published or authoritative vectors for:
+
+- PLAIN
+- LOGIN
+- CRAM-MD5
+- SCRAM-SHA-256
+- SCRAM-SHA-256-PLUS
+- XOAUTH2
+- OAUTHBEARER
+
+TLS tests include:
+
+- implicit TLS
+- STARTTLS
+- valid certificate
+- hostname mismatch
+- expired certificate
+- unknown trust anchor
+- client certificate
+- channel binding
+- timeout
+- cancellation
+- no fallback
+- capability refresh
+- insecure warning
+
+Proxy tests include HTTP CONNECT and SOCKS5 success, authentication, malformed replies, rejection,
+timeouts, cancellation, DNS modes, and redaction.
+
+Resource-limit tests must test:
+
+- below limit
+- exact limit
+- above limit
+- stable error
+- no excessive allocation before rejection
+
+Concurrency tests must use explicit synchronization, not arbitrary sleeps.
+
+
+50. Scripted SMTP test server
+=============================
+
+Implement an Ada-only scripted SMTP server in the test crate.
+
+It must support:
+
+- expected commands
+- typed matchers
+- multiline replies
+- fragmented replies
+- delayed replies
+- malformed replies
+- premature closure
+- STARTTLS simulation
+- real local test TLS where appropriate
+- authentication challenge scripts
+- partial recipient acceptance
+- DATA capture
+- BDAT capture
+- reply floods
+- slow peer behavior
+- unsolicited replies
+- server 421
+- final-reply loss
+- connection reuse
+- protocol violations
+
+No external SMTP server is required for deterministic tests.
+
+
+51. Fault injection and hostile input
+=====================================
+
+Provide injectable failure at:
+
+- resolver
+- each address attempt
+- proxy
+- TLS handshake
+- certificate verification
+- read after N bytes
+- write after N bytes
+- exact deadline
+- cancellation point
+- source open/read/close
+- source mutation
+- spool creation/write/finalize/cleanup
+- disk-full simulation
+- credential provider
+- diagnostic sink
+- progress callback
+- random provider
+
+Hostile server cases include:
+
+- incomplete greeting
+- infinite multiline reply
+- oversized capability list
+- malformed capability tokens
+- authentication challenge loop
+- huge challenge
+- slow reads/writes
+- close after DATA terminator
+- close after BDAT LAST
+- invalid UTF-8 reply text
+- inconsistent multiline codes
+- plaintext after STARTTLS acceptance
+- unsolicited replies
+- reply flood
+
+Assert:
+
+- no unbounded loop
+- no unbounded allocation
+- no unexpected exception escape
+- no leaked session
+- no leaked spool
+- no secret disclosure
+- stable error classification
+- close on synchronization uncertainty
+
+
+52. Property-style and fuzz testing
+===================================
+
+Implement deterministic generated tests and mutation fuzzing in Ada.
+
+Targets:
+
+- address parser
+- reply parser
+- capability parser
+- enhanced-status parser
+- MIME parameter parser
+- header serializer
+- DATA transformer
+- quoted-printable
+- base64
+- authentication challenge parsers
+- proxy parsers
+
+Mutations:
+
+- bit flip
+- insertion
+- deletion
+- truncation
+- duplication
+- delimiter mutation
+- length amplification
+- CR/LF mutation
+- invalid UTF-8
+- numeric overflow
+- repeated continuation markers
+
+Record deterministic seeds. Minimize failing input where practical.
+
+Properties include:
+
+- no unescaped dot-only DATA line
+- DATA always emits correct terminator
+- no safe header value injects another field
+- quoted-printable obeys line limits
+- generated base64 round-trips in test helpers
+- boundary grammar always valid
+- deterministic finalization
+- exact size equals output
+- capability matching is ASCII case-insensitive
+- unknown capabilities are preserved within limits
+
+
+53. GNATprove
+=============
+
+Run GNATprove through `project_tools` as a mandatory release gate.
+
+Prioritize proof for:
+
+- SMTP reply parser states
+- multiline invariants
+- DATA dot transparency
+- CRLF canonicalization
+- base64 state
+- quoted-printable line accounting
+- xtext
+- enhanced status parsing
+- bounded counters
+- recipient indexing
+- pipelined command/reply association
+- MIME depth accounting
+- size arithmetic
+- timeout arithmetic
+
+Isolate unproved external effects behind narrow interfaces.
+
+
+54. Invariant registry
+======================
+
+Create a machine-readable invariant registry under:
+
+`docs/architecture/invariants.smtplib`
+
+Each invariant records:
+
+- stable ID
+- title
+- normative statement
+- affected packages
+- implementation enforcement point
+- unit test coverage
+- integration test coverage
+- proof coverage
+- release-gate status
+- security relevance
+
+Required invariants include at least:
+
+CORE-001: Ordinary operational failures use results, not exceptions.
+CORE-002: No hidden global mutable state.
+CORE-003: All externally driven processing is bounded.
+CORE-004: Public semantic text uses UTF-8 unless explicitly ASCII.
+
+ADDR-001: Local parts are never silently case-folded.
+ADDR-002: Domain comparison is locale independent.
+
+ENV-001: Null reverse path is explicit.
+ENV-002: Forward path is non-null.
+ENV-003: Recipient IDs are stable.
+ENV-004: Duplicate recipients are preserved by default.
+
+HDR-001: Safe semantic values contain no CR or LF.
+HDR-002: Only the serializer folds headers.
+HDR-003: Standard field multiplicity is enforced.
+
+MIME-001: MIME trees are acyclic and bounded.
+MIME-002: Multipart child order is stable.
+MIME-003: Boundaries are stable for a plan and retry sequence.
+
+SRC-001: Source capability declarations are stable.
+SRC-002: Sources cannot return endless successful zero-byte reads.
+
+SER-001: Serialization is deterministic.
+SER-002: Exact planned size is verified.
+SER-003: SMTP framing is outside MIME serialization.
+SER-004: Sealed content is immutable.
+
+NET-001: One owner controls a live connection.
+NET-002: Deadlines use monotonic time.
+
+TLS-001: Verification is enabled by default.
+TLS-002: Failed STARTTLS never falls back to plaintext.
+TLS-003: Pre-TLS capabilities are discarded.
+
+AUTH-001: Credentials are acquired only after final security negotiation.
+AUTH-002: Secrets never enter diagnostics.
+AUTH-003: Authentication mechanisms cannot access network directly.
+
+SMTP-001: Commands follow valid state transitions.
+SMTP-002: Pipelined replies correlate to the ordered command ledger.
+
+TXN-001: Content opens only after recipient policy is resolved.
+TXN-002: No accepted recipients means no content transfer.
+TXN-003: Known recipient outcomes are never erased.
+TXN-004: Unknown acceptance remains unknown.
+TXN-005: BINARYMIME requires CHUNKING and BDAT.
+
+SUBMIT-001: Default retries require definite nonacceptance.
+SUBMIT-002: Message identity is stable across retries.
+SUBMIT-003: Partial success is not retried wholesale.
+SUBMIT-004: Attempt history is complete.
+
+POOL-001: Only reusable sessions enter idle storage.
+POOL-002: Leases are exclusive.
+
+ASYNC-001: Async delegates to the synchronous engine.
+ASYNC-002: Every handle reaches a terminal state.
+ASYNC-003: Async queue bounds are enforced.
+
+DIAG-001: Diagnostics do not affect protocol semantics.
+DIAG-002: Privacy filtering occurs before external sinks.
+
+REL-001: GNATprove is mandatory for release.
+REL-002: Release tooling is Ada-only.
+REL-003: Fixture provenance is complete.
+
+The release tooling must validate registry consistency and fail on missing coverage or stale references.
+
+
+55. Fixture and conformance corpus
+==================================
+
+Organize fixtures under:
+
+tests/fixtures/smtp/
+tests/fixtures/addresses/
+tests/fixtures/headers/
+tests/fixtures/mime/
+tests/fixtures/authentication/
+tests/fixtures/tls/
+tests/fixtures/proxies/
+tests/fixtures/hostile/
+
+Use a deterministic project-owned metadata format parsed by Ada.
+
+Each fixture records:
+
+- ID
+- category
+- source
+- license
+- input encoding
+- expected result
+- strictness profile
+- limits profile
+- security classification
+- notes
+
+Imported fixtures require provenance and license metadata.
+
+Golden output must not be silently regenerated.
+
+Provide distinct Ada tooling commands:
+
+- verify-golden
+- propose-golden-update
+- accept-golden-update
+
+
+56. Documentation
+=================
+
+Provide at least:
+
+- README
+- installation
+- quickstart
+- architecture overview
+- package map
+- dependency direction
+- ownership model
+- task-safety model
+- state machines
+- error semantics
+- warning semantics
+- delivery-confidence guide
+- envelope-versus-message guide
+- authentication guide
+- TLS guide
+- OAuth guide
+- SMTPUTF8 guide
+- DSN guide
+- MIME guide
+- attachment guide
+- raw-message guide
+- retry and duplicate-risk guide
+- proxy guide
+- pooling guide
+- async guide
+- diagnostics guide
+- streaming and spooling guide
+- threat model
+- secret-handling guide
+- temporary-file guide
+- testing guide
+- conformance guide
+- interoperability guide
+- release process
+- release gates
+- reproducibility guide
+- contribution guide
+- security-reporting policy
+- AI-usable project contract
+- AI-usable package contracts
+- AI-usable invariants
+- allowed workflows
+- prohibited approaches
+
+AI documentation must use explicit normative language: must, must not, may.
+
+Document that SMTP server acceptance is not proof of mailbox delivery.
+
+
+57. Threat model
+================
+
+Document protected assets:
+
+- SMTP credentials
+- OAuth tokens
+- private keys
+- message content
+- attachments
+- recipient addresses
+- sender identities
+- message metadata
+- TLS policy
+- result integrity
+- spool data
+- protocol synchronization
+
+Document trust boundaries:
+
+- application/public API
+- credential provider
+- content source
+- resolver
+- proxy
+- TLS backend
+- SMTP server
+- diagnostic sink
+- spool store
+- async tasks
+
+Analyze at least:
+
+- credential disclosure
+- server impersonation
+- STARTTLS stripping
+- header injection
+- command injection
+- server resource exhaustion
+- caller resource exhaustion
+- duplicate delivery
+- temporary-file exposure
+- content substitution
+- malicious diagnostic sink
+- concurrency misuse
+
+State residual risks honestly, including the inability to guarantee erasure of all copies created by the
+Ada runtime, operating system, or external libraries.
+
+
+58. Ada-only project tooling
+============================
+
+Implement Ada executables for at least:
+
+- build
+- test
+- test-unit
+- test-integration
+- test-live
+- test-conformance
+- test-security
+- test-stress
+- test-all
+- format-check
+- style-check
+- docs
+- verify
+- package
+- release
+- release-check
+- fixture-verify
+- dependency-audit
+- license-check
+- verify-golden
+- propose-golden-update
+- accept-golden-update
+- stale-spool-cleanup
+
+Use `project_tools` for orchestration.
+
+Do not invoke external commands such as:
+
+- openssl
+- sendmail
+- mail
+- curl
+- nc
+- socat
+- base64
+- mktemp
+
+Normal and release operation must not depend on shell utilities.
+
+
+59. Build profiles
+==================
+
+Development builds:
+
+- complete dependency graph
+- development profile for all dependencies
+- assertions enabled
+- contracts enabled
+- overflow checks enabled
+- runtime checks enabled
+- debug information
+- strict warnings
+
+Release builds:
+
+- complete dependency graph
+- release settings
+- no stale development objects
+- deliberate assertion/contract policy
+- warnings treated as errors except documented suppressions
+- all mandatory gates
+
+Use Alire-managed environments for compiler, AUnit, GNATprove, and tooling.
+
+
+60. Release gates
+=================
+
+Release must fail unless all mandatory gates pass:
+
+- clean working tree
+- version consistency
+- complete release-profile dependency build
+- unit tests
+- component tests
+- state-machine tests
+- serialization tests
+- security tests
+- fault-injection tests
+- concurrency tests
+- deterministic fuzz corpus
+- GNATprove
+- style checks
+- public API documentation checks
+- dependency audit
+- license audit
+- fixture provenance verification
+- documentation build
+- examples build
+- package content verification
+- invariant coverage verification
+- acceptance matrix verification
+- reproducibility verification
+- release archive verification
+- checksums
+- changelog verification
+
+Live provider tests remain opt-in because they require credentials and may send real email.
+
+
+61. Reproducible release
+========================
+
+Produce deterministic archives where practical.
+
+Normalize:
+
+- file ordering
+- timestamps
+- permissions
+- path separators
+- archive metadata
+- generated timestamps where possible
+
+Release manifest includes:
+
+- crate name
+- version
+- source revision
+- dependency versions
+- compiler version
+- Alire version
+- build profile
+- enabled gates
+- test totals
+- proof result
+- archive checksum
+- complete file manifest
+
+Use approved cryptographic hashing through `cryptolib`.
+
+
+62. Implementation phases
+=========================
+
+Implement in this dependency order.
+
+Phase 1 — repository and foundations
+
+- crates
+- project files
+- license
+- tooling dispatcher
+- `project_tools`
+- root scalar types
+- errors
+- results
+- limits
+- invariant registry parser
+
+Phase 2 — addresses and envelopes
+
+- UTF-8 helpers
+- ASCII tokens
+- local parts
+- domains
+- literals
+- mailboxes
+- groups
+- paths
+- recipient IDs
+- xtext
+- DSN
+- envelope builder
+
+Phase 3 — protocol codecs
+
+- reply parser
+- enhanced status
+- capability parser
+- command serializer
+- bounded buffers
+- DATA transformer
+- BDAT framing
+
+Phase 4 — MIME primitives
+
+- headers
+- media types
+- parameters
+- disposition
+- base64
+- quoted-printable
+- encoded words
+- folding
+- source interfaces
+
+Phase 5 — MIME trees and messages
+
+- entities
+- multipart
+- text helpers
+- attachment helpers
+- message builder
+- Date provider
+- Message-ID provider
+- Bcc
+- envelope derivation
+
+Phase 6 — serialization and spooling
+
+- profiles
+- planning
+- encoding selection
+- boundaries
+- size calculation
+- streaming serializer
+- sinks
+- spoolers
+- sealing
+- integrity
+
+Phase 7 — network backend
+
+- monotonic time
+- cancellation
+- resolver
+- connector
+- TCP
+- IPv4/IPv6
+- racing
+- endpoint diagnostics
+
+Phase 8 — TLS and proxies
+
+- TLS settings
+- default backend
+- implicit TLS
+- STARTTLS
+- verification
+- channel binding
+- HTTP CONNECT
+- SOCKS5
+
+Phase 9 — authentication
+
+- registry
+- providers
+- PLAIN
+- LOGIN
+- SCRAM-SHA-256
+- SCRAM-SHA-256-PLUS
+- OAuth
+- optional CRAM-MD5
+
+Phase 10 — session engine
+
+- greeting
+- EHLO
+- HELO fallback
+- STARTTLS orchestration
+- authentication orchestration
+- reset
+- NOOP
+- QUIT
+- reuse
+
+Phase 11 — transaction engine
+
+- preparation
+- MAIL
+- RCPT
+- DSN
+- pipelining
+- partial acceptance
+- DATA
+- BDAT
+- confidence
+
+Phase 12 — configuration and submission
+
+- configuration builder
+- secure convenience constructors
+- runtime assembly
+- synchronous submission
+- retries
+- attempt history
+- unsafe traceability
+
+Phase 13 — pooling and async
+
+- pool
+- leases
+- health checks
+- executor
+- handles
+- completion queues
+- cancellation
+- shutdown
+
+Phase 14 — diagnostics and examples
+
+- events
+- privacy filtering
+- progress
+- examples
+- user documentation
+
+Phase 15 — interoperability and conformance
+
+- local SMTP matrix
+- TLS matrix
+- proxy matrix
+- corpus
+- hostile server
+- deterministic fuzzing
+- opt-in provider tests
+
+Phase 16 — release hardening
+
+- proof expansion
+- API stability review
+- dependency/license audit
+- reproducibility
+- invariant coverage
+- changelog
+- manifest
+- final release gates
+
+
+63. Prohibited implementation approaches
+========================================
+
+Do not:
+
+- begin with one monolithic `Send_Email` procedure
+- make SMTP and MIME one inseparable subsystem
+- expose raw sockets in public APIs
+- use arbitrary raw SMTP commands
+- use raw caller strings for SMTP parameters
+- model operational failures with exceptions
+- collapse submission results to Boolean
+- discard partial recipient results
+- retry after unknown acceptance by default
+- retry partial success wholesale
+- regenerate Message-ID during retry
+- regenerate MIME boundaries during retry
+- open single-use content before the server is ready
+- load the entire message into memory by default
+- perform MIME rewriting inside the SMTP transport
+- silently disable TLS verification
+- silently fall back after failed STARTTLS
+- request credentials before final security negotiation
+- log credentials or SASL payloads
+- use ad hoc cryptography
+- use unbounded containers for hostile input
+- implement pooling before reliable reuse classification
+- implement async as a second protocol engine
+- use a runtime plugin system
+- use shell or scripting tooling
+- call external mail or TLS command-line utilities
+- postpone tests, resource limits, diagnostics redaction, or documentation until the end
+
+
+64. V1 acceptance matrix
+=======================
+
+Maintain a machine-readable acceptance matrix.
+
+V1 is not complete until all required items are implemented, tested, documented, and linked to
+invariants.
+
+Required transport items:
+
+- plain SMTP
+- STARTTLS
+- implicit TLS
+- EHLO
+- optional HELO fallback
+- multiline replies
+- enhanced status
+- PIPELINING
+- DATA
+- BDAT
+- SIZE
+- 8BITMIME
+- BINARYMIME
+- SMTPUTF8
+- DSN
+- REQUIRETLS
+
+Required authentication items:
+
+- PLAIN
+- LOGIN
+- SCRAM-SHA-256
+- SCRAM-SHA-256-PLUS
+- XOAUTH2
+- OAUTHBEARER
+- optional explicit CRAM-MD5
+- mechanism selection
+- on-demand credentials
+- redaction
+
+Required address and envelope items:
+
+- ASCII local parts
+- quoted local parts
+- UTF-8 local parts
+- DNS domains
+- IDN adapter
+- IPv4 literals
+- IPv6 literals
+- null reverse path
+- multiple recipients
+- duplicate recipients
+- stable recipient IDs
+- DSN options
+
+Required message items:
+
+- typed standard headers
+- safe custom fields
+- UTF-8 subjects/display names
+- encoded words
+- extended parameters
+- text/plain
+- text/html
+- multipart alternative
+- multipart mixed
+- multipart related
+- attachments
+- inline resources
+- base64
+- quoted-printable
+- 7bit
+- 8bit
+- binary
+- nested messages
+- Bcc omission
+- raw serialized sources
+
+Required operational items:
+
+- phase timeouts
+- cancellation
+- reuse
+- pooling
+- async
+- partial acceptance
+- acceptance unknown
+- safe retries
+- structured diagnostics
+- privacy filtering
+- bounded spooling
+- sealing
+
+Required quality items:
+
+- deterministic tests
+- scripted SMTP server
+- hostile-server suite
+- fault injection
+- deterministic fuzzing
+- concurrency tests
+- GNATprove
+- complete documentation
+- AI documentation
+- examples
+- interoperability
+- reproducible release
+- license/provenance audit
+
+
+65. Definition of done
+======================
+
+A feature is complete only when it has:
+
+1. Public API contract
+2. Private architecture implementation
+3. Resource-limit behavior
+4. Structured error behavior
+5. Timeout and cancellation behavior where applicable
+6. Ownership documentation
+7. Task-safety documentation
+8. Unit tests
+9. Boundary tests
+10. Fault-injection tests where applicable
+11. Security analysis
+12. User guide or example when user-facing
+13. Invariant-registry linkage
+14. Acceptance-matrix linkage
+15. Changelog entry when added after baseline
+
+
+66. Final implementation instruction
+====================================
+
+Implement the complete V1 described above.
+
+Do not reduce scope to a demonstration, prototype, thin wrapper, or minimal sender.
+
+Do not replace typed APIs with raw strings.
+
+Do not omit difficult error, timeout, cancellation, retry, partial-recipient, or acceptance-unknown
+semantics.
+
+Do not claim completion until the acceptance matrix, invariant registry, tests, documentation,
+GNATprove gates, and reproducible release checks all pass.
+
+Where the specification allows implementation freedom, choose the design that best preserves:
+
+- Ada type safety
+- deterministic behavior
+- explicit ownership
+- bounded resource use
+- protocol correctness
+- security by default
+- backend independence
+- testability
+- stable public semantics
+- future maintainability

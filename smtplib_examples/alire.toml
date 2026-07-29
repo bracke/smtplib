@@ -1,0 +1,22 @@
+name = "smtplib_examples"
+description = "Runnable examples for the smtplib library"
+version = "0.1.0-dev"
+
+authors = ["Bent Bracke"]
+maintainers = ["Bent Bracke <bent@bracke.dk>"]
+maintainers-logins = ["bracke"]
+licenses = "MIT"
+tags = ["smtp", "example"]
+
+executables = ["hello_smtplib"]
+
+[[depends-on]]
+gnat_native = "=15.2.1"
+[[depends-on]]
+smtplib = "*"
+
+[[pins]]
+smtplib = { path = ".." }
+
+[build-profiles]
+"*" = "development"

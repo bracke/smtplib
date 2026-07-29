@@ -1,0 +1,22 @@
+name = "check_smtplib"
+description = "Ada release and dependency-boundary checks for the smtplib core"
+version = "0.1.0-dev"
+
+authors = ["Bent Bracke"]
+maintainers = ["Bent Bracke <bent@bracke.dk>"]
+maintainers-logins = ["bracke"]
+licenses = "MIT"
+tags = ["tool", "release", "check"]
+
+executables = ["check_smtplib"]
+
+[[depends-on]]
+gnat_native = "=15.2.1"
+[[depends-on]]
+project_tools = "*"
+
+[[pins]]
+project_tools = { path = "../../../project_tools" }
+
+[build-profiles]
+"*" = "development"

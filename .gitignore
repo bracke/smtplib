@@ -1,0 +1,12 @@
+/obj/
+/lib/
+/config/
+/alire/
+bin/
+**/obj/
+**/lib/
+**/config/
+**/alire/
+**/bin/
+*.o
+*.ali
