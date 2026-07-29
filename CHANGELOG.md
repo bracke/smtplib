@@ -8,6 +8,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 21d: the final release step — acceptance matrix, reproducible source
+  manifest, golden-fixture tooling, and the consolidated release gate.
+  - **V1 acceptance matrix** ([`docs/architecture/ACCEPTANCE.md`](docs/architecture/ACCEPTANCE.md))
+    maps every one of the 65 registry invariants (CORE/ADDR/ENV/HDR/MIME/SRC/SER/
+    NET/TLS/AUTH/SMTP/TXN/SUBMIT/CFG/POOL/ASYNC/DIAG/REL/TLS-BACKEND/NET-BACKEND)
+    and every §64 acceptance item to its enforcement point, unit / integration /
+    hostile / fuzz test IDs, GNATprove coverage, and gate status. It states the V1
+    status honestly — **feature-complete EXCEPT the concrete TLS backend
+    (`TLS-BACKEND-001`, deferred)** — and lists the best-effort spool
+    permissions / `O_EXCL` and the blocked-checkout-deadline limitations as
+    known, not passing.
+  - **Reproducible source manifest** — `check_smtplib --manifest` /
+    `--write-manifest` / `--verify-manifest` produce a deterministic
+    [`docs/release/MANIFEST.sha256`](docs/release/MANIFEST.sha256): every tracked
+    source file with its `cryptolib` SHA-256, sorted by path, no timestamps or
+    absolute paths (run twice → byte-identical).
+  - **Golden-fixture tooling** — the byte-exact serializer golden outputs
+    (`tests/fixtures/mime/*.eml`) are guarded by
+    [`tests/fixtures/golden.sha256`](smtplib_tests/tests/fixtures/golden.sha256).
+    `--verify-golden` (run inside `--release`) fails on any drift;
+    `--propose-golden-update` writes a proposed manifest + diff;
+    `--accept-golden-update` is the explicit promotion — a golden is **never**
+    silently auto-regenerated.
+  - **Fixture provenance completeness** — every `tests/fixtures/` subdirectory
+    now carries a provenance/license note, plus a
+    [corpus index](smtplib_tests/tests/fixtures/README.md).
+  - **Registry consistency** — the gate now cross-checks every test ID referenced
+    by the registry against the actual test sources: a **stale reference fails
+    the gate**, and every `enforced` / `deferred` invariant must be covered by at
+    least one existing test. This found and fixed a stale `SPOOL-FAIL-001`
+    reference in `SPOOL-001` (corrected to `SPOOL-POLICY-001`, the real test for
+    the "spooling disabled unless permitted" clause) and a missing entry
+    separator in `invariants.smtplib`.
+  - The `check_smtplib` tool gained a `cryptolib` dependency (hashing) and the
+    `--manifest` / `--write-manifest` / `--verify-manifest` / `--verify-golden` /
+    `--propose-golden-update` / `--accept-golden-update` modes; it remains
+    Ada-only and invokes no shell/crypto CLI. Two obsolescent `()` array
+    aggregates in `Smtplib.Internal.Codecs.Base64` were modernized to `[]` so the
+    whole workspace builds warning-free; the proof gate is unaffected (515/0/0).
 - Phase 21c: the GNATprove proof gate. A proof-only project `spark_smtplib.gpr`
   (with `gnat.adc` and one SPARK stub under `spark_stubs/` for
   `Smtplib.Protocol.Commands`, whose real spec drags in the address/network

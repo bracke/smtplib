@@ -191,6 +191,7 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: medium
+
 id: SMTP-REPLY-INV-001
 title: The reply parser never over-reads past one complete reply
 statement: The streaming reply parser consumes octets only up to and including the terminator of the first complete reply (or the offending byte on failure); any trailing octets that belong to the next reply are left unconsumed and reported through the consumed count. Feeding the same input as one chunk, byte by byte, or split at any boundary yields an identical parse and identical bytes-consumed.
@@ -427,7 +428,7 @@ title: Spool files are securely created and deterministically cleaned up
 statement: A file-backed spool never leaks and never clobbers. Spool files are created only in a configured spool directory (never the current working directory), under an unpredictable name derived from the injected Random_Source (not a counter, pid, or timestamp), with exclusive create-new-or-fail semantics so a spool never overwrites or races onto an existing path (a second create at a forced name fails), and with restrictive owner-only access intent. Every spool file is unlinked deterministically when the store is disposed or finalized -- on success and on any failure path (over-limit, serialize failure, mid-write file error) alike -- so no partial or orphaned spool file is ever left behind. Spool bookkeeping records only sizes and an opaque file basename; it never embeds the message subject, addresses, credentials, or a full source path. Spooling is disabled unless an explicitly permitted policy is supplied. All spooling host I/O is isolated to the single Smtplib.Spooling unit.
 packages: Smtplib.Spooling
 enforcement: construction, runtime-check
-unit-tests: SPOOL-FILE-001, SPOOL-FAIL-001, SPOOL-NAME-001, SPOOL-LIMIT-001, SPOOL-INT-001
+unit-tests: SPOOL-FILE-001, SPOOL-POLICY-001, SPOOL-NAME-001, SPOOL-LIMIT-001, SPOOL-INT-001
 integration-tests: none
 proof: none
 release-gate-status: enforced

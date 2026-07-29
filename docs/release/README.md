@@ -36,16 +36,22 @@ shell utilities such as `openssl`, `sendmail`, `curl`, `nc`, or `base64`).
 
 **Default run** — `./bin/check_smtplib`:
 
-- **required-surface check** — the required files and directories are present;
+- **required-surface check** — the required files and directories are present,
+  including the acceptance matrix and the golden + source manifests;
 - **dependency-boundary audit** — the core (`src/`) never reaches up into the
   application stack, and general core sources never leak a host/backend transport
   concern (sockets / a concrete TLS library / the filesystem) outside the
   exempted spool, file-source, and file-sink units;
-- **invariant-registry check** — every entry in `invariants.smtplib` is
-  well-formed and carries all required fields.
+- **fixture-provenance audit** — every subdirectory of `tests/fixtures/` carries
+  a provenance/license note (`README.md`), and the corpus index is present;
+- **invariant-registry consistency** — every entry in `invariants.smtplib` is
+  well-formed *and* every referenced test ID actually exists in
+  `smtplib_tests/src` (a **stale reference fails the gate**), *and* every
+  `enforced` / `deferred` invariant is covered by at least one existing test.
 
 **Release run** — `./bin/check_smtplib --release` additionally:
 
+- **verifies the golden fixtures** against `golden.sha256` (see below);
 - builds the core library in the release configuration;
 - builds and runs the test suite (`smtplib_tests`);
 - builds and runs the examples (`smtplib_examples`).
@@ -55,6 +61,41 @@ cd tools/check_smtplib && alr build && ./bin/check_smtplib --release
 ```
 
 A non-zero exit means at least one gate failed; the tool prints each failure.
+The tool is Ada-only: it invokes only `alr` (and, for `--prove`, `gnatprove`) and
+hashes through `cryptolib` — never `openssl`, `sha256sum`, `base64`, or any shell
+utility.
+
+### Golden-fixture workflow
+
+The byte-exact serializer golden outputs (`tests/fixtures/mime/*.eml`) are
+**never silently regenerated**. Their SHA-256 checksums are recorded in
+[`tests/fixtures/golden.sha256`](../../smtplib_tests/tests/fixtures/golden.sha256);
+`--release` (and `--verify-golden`) recompute and compare them, so any drift
+fails the gate. An intended change to a golden output is an explicit,
+three-step action:
+
+```sh
+./bin/check_smtplib --propose-golden-update   # writes golden.sha256.proposed + a diff
+# review the diff
+./bin/check_smtplib --accept-golden-update     # promotes the new checksums
+```
+
+### Reproducible source manifest
+
+`--write-manifest` produces a deterministic manifest of every tracked source
+file with its `cryptolib` SHA-256, sorted by path, with no timestamps or
+absolute paths, at [`docs/release/MANIFEST.sha256`](MANIFEST.sha256):
+
+```sh
+./bin/check_smtplib --manifest          # print to stdout (run twice → identical)
+./bin/check_smtplib --write-manifest    # (re)write docs/release/MANIFEST.sha256
+./bin/check_smtplib --verify-manifest   # recompute and compare to the committed file
+```
+
+Regenerate it whenever tracked source changes; it makes a release verifiable
+without a full tarball. The **V1 acceptance matrix** —
+[`docs/architecture/ACCEPTANCE.md`](../architecture/ACCEPTANCE.md) — maps every
+invariant and every §64 acceptance item to its evidence and gate status.
 
 ### The full mandatory gate set (target)
 

@@ -157,7 +157,7 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
          --  arithmetic makes L2 = Result'Last, so the guarded fill is never
          --  taken for a real encode and only discharges the initialization.
          if L2 < Result'Last then
-            Result (L2 + 1 .. Result'Last) := (others => ' ');
+            Result (L2 + 1 .. Result'Last) := [others => ' '];
          end if;
       end;
       return Result;
@@ -385,7 +385,7 @@ package body Smtplib.Internal.Codecs.Base64 with SPARK_Mode => On is
       --  A valid decode fills Result exactly (L = Result'Last); the guarded fill
       --  is never taken for valid input and only discharges the initialization.
       if L < Result'Last then
-         Result (L + 1 .. Result'Last) := (others => 0);
+         Result (L + 1 .. Result'Last) := [others => 0];
       end if;
       return Result;
    end Decode;

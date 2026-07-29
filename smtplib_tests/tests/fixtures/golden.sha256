@@ -1,0 +1,5 @@
+# smtplib golden-fixture checksums -- SHA-256 (cryptolib).
+# Byte-exact serializer outputs. NEVER auto-regenerated: an intended
+# change is an explicit `check_smtplib --accept-golden-update`.
+4051102ac4930ed2c4c952f00785e8a8cb03bc189156fc772fdbcc604fb5307a  smtplib_tests/tests/fixtures/mime/text_html.eml
+a87d53abc5bfa8e41fcad9ebd686c7f674102b5c37518659299eb941b451bae7  smtplib_tests/tests/fixtures/mime/text_plain.eml

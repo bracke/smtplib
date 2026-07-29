@@ -69,7 +69,10 @@ stays `Unknown` and is never silently retried. See the
 The machine-readable invariant registry is
 [`docs/architecture/invariants.smtplib`](docs/architecture/invariants.smtplib),
 mirrored for humans in
-[`invariant-registry/mapping.md`](invariant-registry/mapping.md).
+[`invariant-registry/mapping.md`](invariant-registry/mapping.md). The
+[**V1 acceptance matrix**](docs/architecture/ACCEPTANCE.md) maps every invariant
+and every acceptance item to its evidence and gate status — and states the V1
+status honestly: **feature-complete except the deferred concrete TLS backend**.
 
 ## Installation
 
