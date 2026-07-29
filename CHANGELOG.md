@@ -8,6 +8,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 15: SMTP session engine. `Smtplib.Sessions` -- the exclusive-owner,
+  limited `Session` value that drives the `Protocol.State_Machine` over a live
+  `Network.Connection`, wiring together every earlier layer through its injected
+  seams (resolver, connector and the address-racing driver, TLS backend and the
+  STARTTLS orchestration, proxies, the reply parser and capability parser, and
+  the authentication engine); it adds no new transport or cryptography. `Open`
+  runs the ordered sequence -- local validation, DNS resolution, bounded address
+  racing, proxy negotiation, implicit TLS, greeting, EHLO, STARTTLS, post-TLS
+  EHLO, optional automatic authentication, ready -- with a phase-specific timeout
+  and a cancellation check at each step, returning a phase-attributed
+  `Open_Result` (which phase failed, the structured error, warnings) and a
+  connection-attempt history. The EHLO identity is the typed, caller-supplied
+  value (no reverse-DNS hostname leak); the opt-in HELO fallback disables
+  extension features and emits a warning, and is refused outright when it would
+  weaken a TLS-required or auth-required configuration. Automatic authentication
+  runs ONLY after the final post-TLS EHLO (SMTP-OPEN-001), the state machine
+  rejecting AUTH from any earlier state before any wire write. In-session
+  operations `Reset` (RSET), `Noop` (NOOP), and `Quit` (QUIT + close) drive the
+  machine and read their replies. The safety-critical reuse classifier
+  `Classify` returns `Reusable`, `Reusable_After_Reset`, `Must_Reconnect`, or
+  `Closed`, and NEVER returns `Reusable` for a session whose position could have
+  diverged from the peer's -- a malformed reply, an unexpected sequence, a TLS
+  failure, connection loss, an uncertain timeout, a content-transfer
+  cancellation, a server 421, an unknown acceptance, or an outstanding reply all
+  force `Must_Reconnect` (SMTP-REUSE-001). Invariants SMTP-OPEN-001 and
+  SMTP-REUSE-001 registered; test IDs `SMTP-OPEN-*`, `SMTP-STATE-*`,
+  `SMTP-REUSE-*` driven through the scripted server and the TLS double.
 - Phase 14: SASL authentication. `Smtplib.Authentication` -- typed mechanism
   names and static sets, per-mechanism declarations (minimum TLS requirement,
   reusable-secret exposure, channel-binding support, mutual-auth, initial-

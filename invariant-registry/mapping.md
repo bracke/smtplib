@@ -57,3 +57,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | AUTH-001 | Credentials are acquired only after final security negotiation | 14 | enforced |
 | AUTH-002 | Secrets never enter diagnostics | 14 | enforced |
 | AUTH-003 | Authentication mechanisms cannot access network directly | 14 | enforced |
+| SMTP-OPEN-001 | Automatic authentication happens only after the final post-TLS EHLO | 15 | enforced |
+| SMTP-REUSE-001 | A desynchronized or uncertain session is never classified reusable | 15 | enforced |

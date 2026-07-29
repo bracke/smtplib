@@ -515,3 +515,25 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: high
+
+id: SMTP-OPEN-001
+title: Automatic authentication happens only after the final post-TLS EHLO
+statement: The session open sequence runs the injected layers in a fixed order -- local validation, DNS resolution, bounded address racing, proxy negotiation, implicit TLS, greeting, EHLO, STARTTLS, post-TLS EHLO, optional automatic authentication, ready -- and automatic authentication is attempted ONLY after the final post-TLS EHLO has settled the session in the Ready state. The engine is invoked strictly after the last EHLO, and the state machine additionally rejects an AUTH command from any state other than that Ready state before any byte is written, so no credential can be sent before the final security negotiation and capability exchange are complete. A typed caller-supplied EHLO identity is used throughout; the engine never derives a privacy-sensitive hostname by reverse DNS. When EHLO is rejected, the opt-in HELO fallback is refused outright if it would weaken a TLS-required or auth-required configuration, and otherwise disables extension features and emits a warning.
+packages: Smtplib.Sessions, Smtplib.Protocol.State_Machine, Smtplib.Authentication, Smtplib.Tls.Starttls
+enforcement: construction, contract
+unit-tests: SMTP-OPEN-004, SMTP-OPEN-003, SMTP-OPEN-009
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: SMTP-REUSE-001
+title: A desynchronized or uncertain session is never classified reusable
+statement: After any operation a session is classified Reusable, Reusable_After_Reset, Must_Reconnect, or Closed, and the classifier never returns Reusable for a session whose protocol position could have diverged from the peer's. A malformed reply, an unexpected reply sequence, a TLS failure, connection loss, a timeout with uncertain synchronization, a cancellation during content transfer, a server 421, an unknown delivery acceptance, an outstanding (unsettled) reply, or a failed protocol state all force Must_Reconnect; only a known-synchronized Ready session is Reusable and only a synchronized open transaction a safe RSET can clear is Reusable_After_Reset. When in doubt the classification is downgraded to Must_Reconnect or Closed. The reset, noop, and quit operations feed this classifier, so a live session that desynchronizes is closed and marked Must_Reconnect rather than handed back for reuse.
+packages: Smtplib.Sessions
+enforcement: construction, contract
+unit-tests: SMTP-REUSE-001, SMTP-REUSE-002, SMTP-STATE-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
