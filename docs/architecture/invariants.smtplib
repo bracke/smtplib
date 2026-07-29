@@ -328,3 +328,36 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: medium
+
+id: MIME-001
+title: MIME trees are acyclic and bounded
+statement: A MIME entity tree is an immutable, bounded, acyclic value. It is stored as a flat node arena of fixed compile-time capacity; a multipart entity references its children by node index and a combining constructor copies its child sub-trees into a fresh arena, so a parent can only point at nodes that already exist below it and no node can ever reach itself -- a cycle is impossible by construction. Every structural quantity is bounded and enforced when an entity is built: the configured Max_Mime_Depth, Max_Total_Mime_Parts, Max_Multipart_Children, and Max_Attachments (each clamped to this layer's storage ceiling), and Max_Parameters_Per_Field on a media type. A request that would exceed a limit fails with a structured error rather than growing; leaf content is a reference to a content source, never inlined, so the tree value stays bounded whatever the content size.
+packages: Smtplib.Mime
+enforcement: type-system, construction
+unit-tests: MIME-LIMIT-001, MIME-DET-001, MIME-EMPTY-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: MIME-002
+title: Multipart child order is stable
+statement: A multipart entity preserves the exact order its children are passed to the builder; that order is the serialization order and is never reordered or deduplicated. The multipart/alternative ordering contract is least rich to most rich, so the last child is the most-preferred representation. Building the same tree twice from the same inputs yields an identical arena structure and identical child order (deterministic construction). Boundary delimiters are not chosen here -- they are assigned deterministically during a later planning/serialization phase -- so no random boundary is baked into the semantic tree.
+packages: Smtplib.Mime
+enforcement: construction
+unit-tests: MIME-ALT-001, MIME-RELATED-001, MIME-DET-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low
+
+id: TXN-005
+title: BINARYMIME requires CHUNKING and BDAT
+statement: An entity's content-transfer-encoding maps deterministically to a body transport requirement: 7bit, quoted-printable, and base64 are seven-bit-safe; 8bit requires 8BITMIME; binary requires BINARYMIME, which is inseparable from CHUNKING and BDAT. A tree's overall requirement is the maximum over its entities. Transport_Requirement reports Seven_Bit, Eight_Bit, or Binary accordingly, and Requires_Binarymime, Requires_Chunking, and Requires_Bdat all report the same Binary condition, so a binary part can never be planned without the CHUNKING/BDAT framing it depends on. (Seed: the live-session enforcement lands with the transaction engine.)
+packages: Smtplib.Mime
+enforcement: construction, contract
+unit-tests: MIME-XPORT-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: low

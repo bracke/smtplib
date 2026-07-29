@@ -40,3 +40,6 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | HDR-003 | Singleton header multiplicity is enforced | 7 | enforced |
 | SRC-001 | Source capability declarations are stable across the source's life | 8 | enforced |
 | SRC-002 | A read never returns endless successful zero-byte reads | 8 | enforced |
+| MIME-001 | MIME trees are acyclic and bounded | 9 | enforced |
+| MIME-002 | Multipart child order is stable | 9 | enforced |
+| TXN-005 | BINARYMIME requires CHUNKING and BDAT | 9 | enforced |

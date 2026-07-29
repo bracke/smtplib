@@ -8,6 +8,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 9: MIME model. `Smtplib.Mime` -- an immutable, bounded, acyclic MIME
+  entity tree stored as a flat node arena where a leaf's content is a REFERENCE
+  to a `Message_Sources.Content_Source`, never inlined, so the tree stays a small
+  metadata value. Three entity shapes (discrete, multipart, encapsulated
+  message/rfc822 or message/global); structured case-insensitive media types with
+  deterministic-order parameters and built-in constructors (text/plain, text/html,
+  application/octet-stream, message/rfc822, message/global, multipart/{mixed,
+  alternative,related,digest,parallel}); RFC 2231 parameter policy (semantic UTF-8
+  value, optional language, ASCII fallback, extended-encoding and continuation
+  planning); content disposition with a presentation-only filename (path
+  separators rejected) plus optional size and creation/modification dates;
+  content-transfer-encoding to transport-requirement mapping
+  (7bit/quoted-printable/base64 -> Seven_Bit, 8bit -> Eight_Bit, binary -> Binary
+  = BINARYMIME + CHUNKING + BDAT), the tree requirement being the max over its
+  parts; SMTPUTF8 detection over non-ASCII parameters; preserved multipart child
+  order (serialization order), multipart/alternative least-to-most-rich contract,
+  multipart/related start/type root selection; and enforced structural limits
+  (depth, total parts, children, attachments, parameters). Boundaries are deferred
+  to a later planning phase. Invariants MIME-001, MIME-002, and TXN-005 (seed)
+  registered; test IDs `MIME-*`.
 - Phase 4: SMTP reply model and EHLO capability model. `Smtplib.Protocol_Replies`
   -- immutable bounded reply values (three-digit code, class, multiline text with
   preserved octets, optional RFC 3463 enhanced status) and a streaming,

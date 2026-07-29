@@ -20,6 +20,7 @@ with Data_Tests;
 with Bdat_Tests;
 with Header_Tests;
 with Message_Source_Tests;
+with Mime_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -48,6 +49,7 @@ package body All_Suites is
       Bdat_Tests.Add_Tests (Result);
       Header_Tests.Add_Tests (Result);
       Message_Source_Tests.Add_Tests (Result);
+      Mime_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;
