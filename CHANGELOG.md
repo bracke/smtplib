@@ -8,6 +8,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Phase 14: SASL authentication. `Smtplib.Authentication` -- typed mechanism
+  names and static sets, per-mechanism declarations (minimum TLS requirement,
+  reusable-secret exposure, channel-binding support, mutual-auth, initial-
+  response support, and challenge/response bounds from `Resource_Limits`),
+  on-demand `Credential_Provider` invoked per exchange (credentials are never
+  retained), a mechanism-selection policy (strongest / first-preferred /
+  require-one / OAuth-only / password-only / none, with intersection against the
+  server-advertised set and NO auto-downgrade to a weaker password mechanism
+  after a rejection), and the authentication engine that owns the whole SMTP
+  AUTH framing and base64 wrapping. The mechanisms (`Smtplib.Authentication.
+  Mechanisms`) are pure state machines that never touch the network (AUTH-003):
+  PLAIN, LOGIN, SCRAM-SHA-256 and SCRAM-SHA-256-PLUS (RFC 5802/7677, with
+  constant-time server-signature verification and channel binding), XOAUTH2,
+  OAUTHBEARER (RFC 7628), and the legacy opt-in CRAM-MD5. Secrets live only in a
+  limited, non-copyable, wiped `Smtplib.Internal.Secrets.Secret` with no imaging
+  or string-extraction API (AUTH-002); password mechanisms are refused with no
+  wire write unless TLS is active (AUTH-001). All cryptography is delegated to
+  the new runtime dependency `cryptolib` (SHA-256, HMAC-SHA-256, PBKDF2/Hi as
+  SCRAM's `Hi`, MD5 for HMAC-MD5, constant-time compare, secure wipe); no
+  primitive is implemented ad hoc. Invariants AUTH-001, AUTH-002, AUTH-003
+  registered; test IDs `AUTH-*` with published vectors (RFC 7677 SCRAM proof and
+  server signature, RFC 2195 CRAM-MD5, exact PLAIN/LOGIN/XOAUTH2/OAUTHBEARER
+  bytes) and engine tests driven through the scripted server. Live SCRAM-SHA-256-
+  PLUS with real channel binding from a concrete TLS backend is parked to
+  Phase 20; the mechanism is complete and vector-tested now.
 - Phase 11: serialization planning, the streaming serializer, and octet sinks.
   `Smtplib.Serialization` -- a two-step, fully deterministic path from a
   finalized message to on-wire octets. `Plan` computes -- BEFORE MAIL FROM and

@@ -13,5 +13,11 @@ tags = ["smtp", "email", "mime", "client", "esmtp"]
 [[depends-on]]
 gnat_native = "=15.2.1"
 
+[[depends-on]]
+cryptolib = "*"
+
+[[pins]]
+cryptolib = { path = "../cryptolib" }
+
 [build-profiles]
 "*" = "development"

@@ -482,3 +482,36 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: high
+
+id: AUTH-001
+title: Credentials are acquired only after final security negotiation
+statement: A password mechanism (PLAIN, LOGIN, SCRAM-SHA-256, SCRAM-SHA-256-PLUS, CRAM-MD5) is refused unless TLS is active. The authentication engine performs the transport gate BEFORE writing any byte to the wire and returns a Tls_Required outcome with a structured error, so no plaintext credential is ever transmitted and no AUTH command is issued before the final post-TLS EHLO. Authentication proceeds only against the post-TLS capability state the caller presents; SCRAM-SHA-256-PLUS additionally requires channel binding to be available. Selection may still choose a password mechanism over a plaintext transport, but the engine explicitly refuses it rather than downgrading silently.
+packages: Smtplib.Authentication, Smtplib.Authentication.Mechanisms
+enforcement: construction, contract
+unit-tests: AUTH-001, AUTH-ENGINE-003
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: AUTH-002
+title: Secrets never enter diagnostics
+statement: Passwords and bearer tokens live only inside a limited, non-copyable Smtplib.Internal.Secrets.Secret with no imaging, no To_String, no concatenation, no equality, and no accessor that yields the raw bytes as a public String. Owned storage is wiped through the non-elidable CryptoLib.Secure_Wipe on reassignment, on Clear, and on finalization, and every mechanism working buffer is scrubbed after use. Credentials hold the secret privately, are limited (never copied), and are discarded when an exchange ends -- the engine never retains them. No error, warning, context, argument, pool key, or fingerprint the authentication layer produces carries a secret octet; a rejected AUTH surfaces a structured authentication-domain error free of credential bytes.
+packages: Smtplib.Internal.Secrets, Smtplib.Authentication, Smtplib.Authentication.Mechanisms
+enforcement: type-system, construction, review
+unit-tests: AUTH-002, AUTH-SECRET-001
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high
+
+id: AUTH-003
+title: Authentication mechanisms cannot access network directly
+statement: A Sasl_Mechanism is a pure state machine that only turns a decoded server challenge into the next client response; it never reads or writes a connection. The authentication engine alone owns the SMTP AUTH command framing, the base64 wrapping of responses and unwrapping of challenges, the reply handling, and the challenge-count and size bounds taken from Resource_Limits. All cryptography is delegated to cryptolib (SHA-256, HMAC-SHA-256, PBKDF2/Hi, MD5); no primitive is implemented ad hoc. SCRAM verifies the server signature with a constant-time comparison and treats a wrong server signature as an authentication failure that is never accepted.
+packages: Smtplib.Authentication, Smtplib.Authentication.Mechanisms
+enforcement: type-system, construction
+unit-tests: AUTH-SCRAM-001, AUTH-SCRAM-002, AUTH-ENGINE-001, AUTH-ENGINE-002
+integration-tests: none
+proof: none
+release-gate-status: enforced
+security-relevance: high

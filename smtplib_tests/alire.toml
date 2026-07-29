@@ -18,10 +18,13 @@ aunit = "^26.0.0"
 smtplib = "*"
 [[depends-on]]
 project_tools = "*"
+[[depends-on]]
+cryptolib = "*"
 
 [[pins]]
 smtplib = { path = ".." }
 project_tools = { path = "../../project_tools" }
+cryptolib = { path = "../../cryptolib" }
 
 [build-profiles]
 "*" = "development"

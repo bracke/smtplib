@@ -14,9 +14,12 @@ executables = ["hello_smtplib"]
 gnat_native = "=15.2.1"
 [[depends-on]]
 smtplib = "*"
+[[depends-on]]
+cryptolib = "*"
 
 [[pins]]
 smtplib = { path = ".." }
+cryptolib = { path = "../../cryptolib" }
 
 [build-profiles]
 "*" = "development"

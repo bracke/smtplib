@@ -54,3 +54,6 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | TLS-003 | A successful STARTTLS discards pre-TLS capabilities and re-EHLOs | 13 | enforced |
 | PROXY-001 | Proxy credentials are never exposed in diagnostics | 13 | enforced |
 | PROXY-002 | HTTP Basic over a cleartext proxy requires an explicit opt-in | 13 | enforced |
+| AUTH-001 | Credentials are acquired only after final security negotiation | 14 | enforced |
+| AUTH-002 | Secrets never enter diagnostics | 14 | enforced |
+| AUTH-003 | Authentication mechanisms cannot access network directly | 14 | enforced |
