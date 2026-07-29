@@ -12,6 +12,8 @@ with Encoded_Word_Tests;
 with Folding_Tests;
 with Reply_Tests;
 with Capability_Tests;
+with Network_Tests;
+with Server_Tests;
 
 package body All_Suites is
    function Suite return AUnit.Test_Suites.Access_Test_Suite is
@@ -32,6 +34,8 @@ package body All_Suites is
       Folding_Tests.Add_Tests (Result);
       Reply_Tests.Add_Tests (Result);
       Capability_Tests.Add_Tests (Result);
+      Network_Tests.Add_Tests (Result);
+      Server_Tests.Add_Tests (Result);
       return Result;
    end Suite;
 end All_Suites;

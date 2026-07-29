@@ -106,6 +106,9 @@ procedure Check_Smtplib is
       Need_File ("src/smtplib-xtext.ads");
       Need_File ("src/smtplib-protocol_replies.ads");
       Need_File ("src/smtplib-capabilities.ads");
+      Need_File ("src/smtplib-network.ads");
+      Need_File ("src/smtplib-network-connections.ads");
+      Need_File ("src/smtplib-network-clocks.ads");
       Need_File ("src/smtplib-diagnostics.ads");
       Need_File ("src/smtplib-extensions.ads");
       Need_File ("src/smtplib-unsafe.ads");

@@ -240,3 +240,25 @@ integration-tests: none
 proof: none
 release-gate-status: enforced
 security-relevance: high
+
+id: NET-001
+title: A live connection has exactly one logical owner
+statement: A network connection is a limited interface: its values cannot be copied or assigned, so a live connection has exactly one logical owner at all times and is operated by one task at a time (different sessions may still run concurrently). The two stream contracts are load-bearing and enforced by construction. Read never silently returns zero octets forever: it always reports a definite status (data delivered, a clean end of stream, a deadline reached, a cancellation, or a failure). Write_All either writes the entire slice with status Fully_Written and Bytes_Written equal to the slice length, or reports a non-success status together with the exact octet count actually transferred; the equality holds if and only if the write was full. Close is idempotent.
+packages: Smtplib.Network.Connections
+enforcement: type-system, construction
+unit-tests: NET-WRITE-001, NET-WRITE-002, NET-CLOSE-001, NET-READ-001
+integration-tests: SRV-GREETING-001, SRV-PREMATURE-001
+proof: none
+release-gate-status: enforced
+security-relevance: medium
+
+id: NET-002
+title: Network deadlines are monotonic, never wall-clock
+statement: A network deadline is derived only from a Monotonic_Instant read from a Monotonic_Clock; there is no constructor from wall-clock or calendar time, so a deadline can never be a wall-clock value. Monotonic instants support only ordering and differences, not calendar interpretation, and the endpoint security mode is likewise an explicit constructor argument with no default, so it is never inferred from a port number. Deadline expiry and delayed-reply release are decided solely by advancing monotonic time.
+packages: Smtplib.Network, Smtplib.Network.Clocks
+enforcement: type-system, construction
+unit-tests: NET-DEADLINE-001, NET-CLOCK-001, NET-ENDPOINT-001
+integration-tests: SRV-SLOW-001
+proof: none
+release-gate-status: enforced
+security-relevance: low

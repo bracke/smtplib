@@ -9,8 +9,8 @@ tests, proof, security relevance).
 **Status values:** `planned` (not yet enforced), `enforced` (code + a green unit
 test), `proven` (also covered by proof or a durable/adapter conformance test).
 
-**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `MIME-*`, `MSG-*`, `SMTP-*`, `AUTH-*`,
-`TLS-*`, `PROXY-*`, `DIAG-*`.
+**Groups:** `CORE-*`, `ADDR-*`, `HDR-*`, `MIME-*`, `MSG-*`, `SMTP-*`, `NET-*`,
+`AUTH-*`, `TLS-*`, `PROXY-*`, `DIAG-*`.
 
 | ID | Title | Phase | Status |
 |----|-------|-------|--------|
@@ -32,3 +32,5 @@ test), `proven` (also covered by proof or a durable/adapter conformance test).
 | SMTP-REPLY-INV-003 | Protocol decisions never depend on reply text | 4 | enforced |
 | CAP-INV-001 | Capability tokens fold case-insensitively and preserve order | 4 | enforced |
 | CAP-INV-002 | A post-STARTTLS capability generation discards the pre-TLS capabilities | 4 | enforced |
+| NET-001 | A live connection has exactly one logical owner | 5 | enforced |
+| NET-002 | Network deadlines are monotonic, never wall-clock | 5 | enforced |
