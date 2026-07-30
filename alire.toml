@@ -7,6 +7,7 @@ maintainers = ["Bent Bracke <bent@bracke.dk>"]
 maintainers-logins = ["bracke"]
 licenses = "MIT"
 website = "https://github.com/bracke/smtplib"
+long-description = "smtplib is a headless Ada 2022 SMTP client and MIME message library for constructing RFC 5322 and MIME messages and submitting them over SMTP and ESMTP. It is split into two strictly separated layers, message construction and transport, so a message can be built and inspected without a connection and a connection can be exercised without composing mail. It is one library in a larger Ada stack rather than a standalone product, and is dependency-lean by design."
 
 tags = ["smtp", "email", "mime", "client", "esmtp"]
 
