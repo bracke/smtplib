@@ -13,6 +13,7 @@ with CryptoLib.Hashes;
 
 with Project_Tools.Files;
 with Project_Tools.Processes;
+with Project_Tools.Release_Checks;
 
 --  Release and dependency-boundary guard for the smtplib core. Written entirely
 --  in Ada (no shell / python / make; it invokes only `alr` and, for --prove,
@@ -925,6 +926,16 @@ begin
 
    Check_Surface;
    Check_Dependency_Boundary;
+
+   declare
+      Stale_Docs : constant String :=
+        Project_Tools.Release_Checks.Stale_Doc_Scaffolding (The_Root);
+   begin
+      if Stale_Docs /= "" then
+         Fail ("docs carry stale scaffolding -- describe current state, not a "
+               & "future phase:" & ASCII.LF & Stale_Docs);
+      end if;
+   end;
    Check_Fixture_Provenance;
    Check_Invariant_Registry;
 
