@@ -20,5 +20,20 @@ cryptolib = "*"
 [[pins]]
 cryptolib = { path = "../cryptolib" }
 
+# `ssllib` backs the concrete TLS provider in Smtplib.Backends.Ssllib_Tls. It
+# is Ada, so nothing here links a C TLS library. Its own dependencies are
+# pinned too, because Alire honours pins only in the root crate.
+[[depends-on]]
+ssllib = "*"
+
+[[pins]]
+ssllib = { path = "../ssllib" }
+
+[[pins]]
+truststores = { path = "../truststores" }
+
+[[pins]]
+hostkit = { path = "../hostkit" }
+
 [build-profiles]
 "*" = "development"
