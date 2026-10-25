@@ -222,7 +222,7 @@ package body Spooling_Tests is
          Buf (Stream_Element_Offset (I - Content'First + 1)) :=
            Stream_Element (Character'Pos (Content (I)));
       end loop;
-      Sio.Create (F, Sio.Out_File, Path);
+      Sio.Create (F, Sio.Out_File, Path, Form => "shared=no");
       Sio.Write (F, Buf);
       Sio.Close (F);
    end Overwrite;

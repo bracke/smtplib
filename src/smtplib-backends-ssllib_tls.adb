@@ -378,7 +378,7 @@ package body Smtplib.Backends.Ssllib_Tls is
       Handle : Ada.Text_IO.File_Type;
       Result : Ada.Strings.Unbounded.Unbounded_String;
    begin
-      Ada.Text_IO.Open (Handle, Ada.Text_IO.In_File, Path);
+      Ada.Text_IO.Open (Handle, Ada.Text_IO.In_File, Path, Form => "shared=no");
       while not Ada.Text_IO.End_Of_File (Handle) loop
          Ada.Strings.Unbounded.Append
            (Result, String'(Ada.Text_IO.Get_Line (Handle) & ASCII.LF));

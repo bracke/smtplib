@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A file another task of the program has open is read and written all the same: GNAT's default
+  open form refuses a file the program already has open (`Use_Error: reopening shared file`);
+  every Open and Create of a file now says `shared=no`.
+
 ### Changed
 
 - **Blocked pool checkout and async wait now honour their deadline and

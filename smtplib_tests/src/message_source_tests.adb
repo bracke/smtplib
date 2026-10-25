@@ -91,7 +91,7 @@ package body Message_Source_Tests is
          Buf (Stream_Element_Offset (I - Content'First + 1)) :=
            Stream_Element (Character'Pos (Content (I)));
       end loop;
-      Stream_IO.Create (F, Stream_IO.Out_File, Path);
+      Stream_IO.Create (F, Stream_IO.Out_File, Path, Form => "shared=no");
       Stream_IO.Write (F, Buf);
       Stream_IO.Close (F);
    end Write_File;

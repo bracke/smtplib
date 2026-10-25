@@ -11,7 +11,7 @@ package body Smtplib.Serialization.Sinks.Files is
       if Sink.Is_Open then
          Close (Sink);
       end if;
-      IO.Create (Sink.Handle, IO.Out_File, Path);
+      IO.Create (Sink.Handle, IO.Out_File, Path, Form => "shared=no");
       Sink.Is_Open := True;
       Sink.Total   := 0;
    exception

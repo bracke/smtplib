@@ -706,7 +706,7 @@ package body Smtplib.Spooling is
       Src.Read_Ended := False;
 
       if Src.State = File_Backed then
-         Sio.Open (Src.Read_Handle, Sio.In_File, Spool_Path (Src));
+         Sio.Open (Src.Read_Handle, Sio.In_File, Spool_Path (Src), Form => "shared=no");
       end if;
 
       Src.Read_Open := True;

@@ -29,7 +29,7 @@ package body Smtplib.Message_Sources.Files is
       Last : Stream_Element_Offset;
       H    : Unsigned_64 := Fnv_Offset;
    begin
-      Sio.Open (F, Sio.In_File, Path);
+      Sio.Open (F, Sio.In_File, Path, Form => "shared=no");
       loop
          Sio.Read (F, Buf, Last);
          exit when Last < Buf'First;
@@ -138,7 +138,7 @@ package body Smtplib.Message_Sources.Files is
       Src.Base_Size  := Dirs.Size (Path);
       Src.Base_Mtime := Dirs.Modification_Time (Path);
 
-      Sio.Open (Src.Handle, Sio.In_File, Path);
+      Sio.Open (Src.Handle, Sio.In_File, Path, Form => "shared=no");
       Src.Is_Open := True;
       Src.Ended   := False;
       Src.Failure := None;
