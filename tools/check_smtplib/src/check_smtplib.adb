@@ -894,8 +894,19 @@ procedure Check_Smtplib is
    end Check_Build_And_Test;
 
    procedure Check_Prove is
-      Alr : constant String := Proc.Locate_Command ("alr");
+      Alr   : constant String := Proc.Locate_Command ("alr");
+      Cache : constant String :=
+        Ada.Directories.Full_Name (The_Root) & "/obj/spark/gnatprove-cache";
    begin
+      --  GNATprove speed. -j0 uses every core (gnatprove defaults to one).
+      --  Z3 goes first: it settles the nonlinear-arithmetic checks CVC5 can
+      --  spend thousands of steps on, and CVC5 still follows for the rest;
+      --  Alt-Ergo stays last, where its fast failures cost nothing.
+      --  --memcached-server=file:<dir> (no server involved) keeps every
+      --  proved result in spark_smtplib.gpr's object dir and reuses it on
+      --  later runs, so after an edit only the touched checks are proved
+      --  again. The path must be absolute and the folder must exist.
+      Ada.Directories.Create_Path (Cache);
       Ignored :=
         Run ("gnatprove", The_Root, Alr,
              [new String'("--non-interactive"),
@@ -903,7 +914,8 @@ procedure Check_Smtplib is
               new String'("gnatprove"),
               new String'("-P"), new String'("spark_smtplib.gpr"),
               new String'("--level=2"), new String'("--report=all"),
-              new String'("-j0")]);
+              new String'("-j0"), new String'("--prover=z3,cvc5,altergo"),
+              new String'("--memcached-server=file:" & Cache)]);
    end Check_Prove;
 
 begin
